@@ -7,6 +7,7 @@ using System.Data;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Text;
+using Microsoft.Extensions.Logging;
 
 using Atis.SqlExpressionEngine.Internal;
 using Atis.SqlExpressionEngine.Services;
@@ -36,11 +37,14 @@ namespace Atis.Orm.Translation
             if (expression is null)
                 throw new ArgumentNullException(nameof(expression));
 
-            this.logger.Log("Before preprocessing:");
-            this.logger.Log(expression.ToString());
+            // Trace level, and the text is only built when someone is listening: ToString() on a large
+            // expression tree is not free, and this runs on every compiled-query cache miss.
+            var trace = this.logger?.IsEnabled(LogLevel.Trace) == true;
+            if (trace)
+                this.logger.LogTrace("Before preprocessing: {Expression}", expression.ToString());
             var preprocessedExpression = this.PreprocessExpression(expression);
-            this.logger.Log("After preprocessing:");
-            this.logger.Log(preprocessedExpression.ToString());
+            if (trace)
+                this.logger.LogTrace("After preprocessing: {Expression}", preprocessedExpression.ToString());
             var sqlExpression = this.ConvertExpressionToSqlExpression(preprocessedExpression);
 
             // A sub-query selected in the projection (ToList() / ToArray()) is not part of the SQL of the main rows;

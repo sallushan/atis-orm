@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
+using Microsoft.Extensions.Logging;
 
 namespace Atis.SqlExpressionEngine.ExpressionConverters
 {
@@ -52,9 +53,32 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             this.ConverterDependencies = dependencies ?? throw new ArgumentNullException(nameof(dependencies));
         }
 
-        protected void LogIndent() => Logger?.Indent();
-        protected void LogUnindent() => Logger?.Unindent();
-        protected void Log(string text) => Logger?.Log(text);
+        // The translation trace. Everything here is Trace level and does nothing unless the consumer's
+        // logging setup lets Trace through for the Atis.Orm.Translation category, so the callers test
+        // IsTraceEnabled before building any text -- the text is the expensive part.
+        private IDisposable traceScope;
+
+        /// <summary>Whether anyone is listening to the translation trace.</summary>
+        protected bool IsTraceEnabled => this.Logger != null && this.Logger.IsEnabled(LogLevel.Trace);
+
+        /// <summary>Writes one trace line. Callers check <see cref="IsTraceEnabled"/> first.</summary>
+        protected void Log(string text) => this.Logger?.LogTrace("{TraceText}", text);
+
+        /// <summary>
+        ///     Opens a logging scope named after the converter being entered, so a log provider that shows
+        ///     scopes prints the path taken (Select => Where => ...) in front of every line written inside.
+        /// </summary>
+        protected void LogIndent(string scopeName)
+        {
+            this.traceScope = this.Logger?.BeginScope(scopeName);
+        }
+
+        /// <summary>Closes the scope <see cref="LogIndent"/> opened.</summary>
+        protected void LogUnindent()
+        {
+            this.traceScope?.Dispose();
+            this.traceScope = null;
+        }
 
         protected LinqToSqlExpressionConverterDependencies ConverterDependencies { get; }
 
@@ -196,7 +220,8 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                     }
                 }
                 else
-                    this.Log($"Child converted ({convertedExpression.NodeType}): {childNode}");
+                    if (this.IsTraceEnabled)
+                        this.Log($"Child converted ({convertedExpression.NodeType}): {childNode}");
             }
             this.OnConversionCompletedByChild(childConverter, childNode, convertedExpression);
             return convertedExpression;
@@ -209,9 +234,9 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
 
             if (this.IsQueryConverter)
             {
-                var text = GetStringRepresentation();
                 this.LogUnindent();
-                this.Log($"Exiting Converter ({convertedResult.NodeType}): {text}");
+                if (this.IsTraceEnabled)
+                    this.Log($"Exiting Converter ({convertedResult.NodeType}): {GetStringRepresentation()}");
             }
 
             // the ToList() marker must reach the projection (CompositeMemberAssignmentConverterBase) intact
@@ -274,8 +299,12 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         {
             if (this.IsQueryConverter)
             {
-                this.Log($"Entering Converter: {GetStringRepresentation()}");
-                this.LogIndent();
+                if (this.IsTraceEnabled)
+                {
+                    var name = GetStringRepresentation();
+                    this.Log($"Entering Converter: {name}");
+                    this.LogIndent(name);
+                }
             }
             base.OnBeforeVisit();
         }

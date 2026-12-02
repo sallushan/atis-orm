@@ -25,9 +25,13 @@ namespace Atis.Orm.Querying
         private readonly IQueryContext queryContext;
 
         private readonly IQueryExecutionInterceptor[] interceptors;
+        private readonly IServiceProvider serviceProvider;
 
-        public QueryExecutor(IDatabaseAdapter dbAdapter, ICompiledQueryCacheProvider queryCacheProvider, IQueryCompiler queryCompiler, IExpressionVariableValuesExtractor expressionVariableValuesExtractor, INavigationInitializer navigationInitializer, IQueryContext queryContext, IEnumerable<IQueryExecutionInterceptor> interceptors = null)
+        public QueryExecutor(IDatabaseAdapter dbAdapter, ICompiledQueryCacheProvider queryCacheProvider, IQueryCompiler queryCompiler, IExpressionVariableValuesExtractor expressionVariableValuesExtractor, INavigationInitializer navigationInitializer, IQueryContext queryContext, IEnumerable<IQueryExecutionInterceptor> interceptors = null, IServiceProvider serviceProvider = null)
         {
+            // Only used to build the queries an interceptor asks for (QueryExecutingContext.GetAffectedRows),
+            // so it is optional: an executor made by hand, with no interceptors, never needs it.
+            this.serviceProvider = serviceProvider;
             this.interceptors = interceptors?.ToArray() ?? new IQueryExecutionInterceptor[0];
             this.queryContext = queryContext ?? throw new ArgumentNullException(nameof(queryContext));
             this.dbAdapter = dbAdapter ?? throw new ArgumentNullException(nameof(dbAdapter));
@@ -212,8 +216,12 @@ namespace Atis.Orm.Querying
         {
             // Before the cache lookup, so a refused query is never compiled or cached, and so the
             // interceptors see the same thing on a miss as on a hit. Every execution path comes through here.
-            for (var i = 0; i < this.interceptors.Length; i++)
-                this.interceptors[i].QueryExecuting(expression);
+            if (this.interceptors.Length > 0)
+            {
+                var interception = new QueryExecutingContext(expression, this.serviceProvider);
+                for (var i = 0; i < this.interceptors.Length; i++)
+                    this.interceptors[i].QueryExecuting(interception);
+            }
 
             ICompiledQuery compiledQuery = this.GetOrAddCompiledQuery(expression, out bool cacheHit);
             IReadOnlyDictionary<string, object> parameterValuesByIdentity = null;

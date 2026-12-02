@@ -48,10 +48,6 @@ namespace Atis.Orm.Benchmarks.Contexts
 
         protected override void OnConfiguring(DataContextConfiguration config)
         {
-            // Must precede UseSqlServer: registration is first-wins, and the provider extension's
-            // AddCoreServices() is what registers the console-writing default logger.
-            config.AddOrUpdateExtension(new SilentLoggerExtension());
-
             if (_externalConnection != null)
                 config.UseSqlServer(_externalConnection);
             else

@@ -1,5 +1,6 @@
 using Atzonix.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Data.Common;
@@ -175,9 +176,13 @@ namespace Atis.Orm.SqlServer
         private static IDbCommunication CreateDbCommunication(IServiceProvider serviceProvider)
         {
             var options = serviceProvider.GetContextExtension<SqlServerExtension>();
-            return options.Connection != null
+            var communication = options.Connection != null
                 ? new SqlDbCommunication(options.Connection, options.CommandTimeout, options.ProviderFactory)
                 : new SqlDbCommunication(options.ConnectionString, options.CommandTimeout, options.ProviderFactory);
+            communication.ConfigureLogging(
+                serviceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(OrmLogCategories.Command),
+                serviceProvider.GetRequiredService<OrmLoggingOptions>());
+            return communication;
         }
     }
 }

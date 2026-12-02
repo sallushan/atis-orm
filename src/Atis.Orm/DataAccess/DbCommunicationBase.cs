@@ -4,6 +4,7 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -184,6 +185,140 @@ namespace Atis.Orm.DataAccess
             return true;
         }
 
+        private ILogger _commandLogger;
+        private OrmLoggingOptions _loggingOptions;
+
+        /// <summary>
+        ///     Switches on command logging: every command this instance runs is written to
+        ///     <paramref name="commandLogger"/> once it has finished, with its text, how long it took and, when
+        ///     <paramref name="options"/> allow it, its parameter values. Without this call nothing is logged
+        ///     and the only cost per command is a null check.
+        /// </summary>
+        public void ConfigureLogging(ILogger commandLogger, OrmLoggingOptions options)
+        {
+            this._commandLogger = commandLogger;
+            this._loggingOptions = options ?? new OrmLoggingOptions();
+        }
+
+        private CommandLogEntry BeginCommandLog(DbCommand command)
+        {
+            var logger = this._commandLogger;
+            // Error is the lowest level a command can log at on failure, so if even that is off there is
+            // nothing to measure for.
+            if (logger is null || !logger.IsEnabled(LogLevel.Error))
+                return default;
+            return new CommandLogEntry(logger, this._loggingOptions, command);
+        }
+
+        /// <summary>
+        ///     One command's log record, filled in around its execution. A struct and a no-op when logging
+        ///     is off, so the common case allocates nothing.
+        /// </summary>
+        private struct CommandLogEntry
+        {
+            private readonly ILogger logger;
+            private readonly OrmLoggingOptions options;
+            private readonly DbCommand command;
+            private readonly long startTimestamp;
+
+            public CommandLogEntry(ILogger logger, OrmLoggingOptions options, DbCommand command)
+            {
+                this.logger = logger;
+                this.options = options;
+                this.command = command;
+                this.startTimestamp = Stopwatch.GetTimestamp();
+            }
+
+            private TimeSpan Elapsed => TimeSpan.FromSeconds((Stopwatch.GetTimestamp() - this.startTimestamp) / (double)Stopwatch.Frequency);
+
+            /// <summary>The command finished. <paramref name="rows"/> is the row count when the kind of command has one.</summary>
+            public void Complete(string kind, int? rows)
+            {
+                if (this.logger is null)
+                    return;
+
+                var elapsed = this.Elapsed;
+                var slow = this.options.SlowCommandThreshold is TimeSpan threshold && elapsed >= threshold;
+                var level = slow ? LogLevel.Warning : LogLevel.Information;
+                if (!this.logger.IsEnabled(level))
+                    return;
+
+                this.logger.Log(
+                    level,
+                    OrmLogEvents.CommandExecuted,
+                    "{Slow}Executed {Kind} ({ElapsedMilliseconds}ms) [Parameters=[{Parameters}], CommandType='{CommandType}', CommandTimeout='{CommandTimeout}'{Rows}]{NewLine}{CommandText}",
+                    slow ? "Slow command. " : string.Empty,
+                    kind,
+                    (long)elapsed.TotalMilliseconds,
+                    FormatParameters(this.command, this.options.LogParameterValues),
+                    this.command.CommandType,
+                    this.command.CommandTimeout,
+                    rows.HasValue ? $", Rows={rows.Value}" : string.Empty,
+                    Environment.NewLine,
+                    this.command.CommandText);
+            }
+
+            /// <summary>The command threw. The exception is passed on to the logger and still thrown by the caller.</summary>
+            public void Fail(Exception exception)
+            {
+                if (this.logger is null)
+                    return;
+
+                this.logger.Log(
+                    LogLevel.Error,
+                    OrmLogEvents.CommandFailed,
+                    exception,
+                    "Failed executing DbCommand ({ElapsedMilliseconds}ms) [Parameters=[{Parameters}], CommandType='{CommandType}', CommandTimeout='{CommandTimeout}']{NewLine}{CommandText}",
+                    (long)this.Elapsed.TotalMilliseconds,
+                    FormatParameters(this.command, this.options.LogParameterValues),
+                    this.command.CommandType,
+                    this.command.CommandTimeout,
+                    Environment.NewLine,
+                    this.command.CommandText);
+            }
+
+            private static string FormatParameters(DbCommand command, bool includeValues)
+            {
+                if (command.Parameters.Count == 0)
+                    return string.Empty;
+
+                var text = new StringBuilder();
+                foreach (DbParameter parameter in command.Parameters)
+                {
+                    if (text.Length > 0)
+                        text.Append(", ");
+                    text.Append(parameter.ParameterName).Append('=');
+                    text.Append(includeValues ? FormatValue(parameter.Value) : "'?'");
+                    text.Append(" (DbType = ").Append(parameter.DbType).Append(')');
+                }
+                return text.ToString();
+            }
+
+            // Values are only ever formatted when the consumer opted in. Long text and binary are cut: a log
+            // line is not the place for a megabyte column.
+            private const int MaxLoggedValueLength = 256;
+
+            private static string FormatValue(object value)
+            {
+                if (value is null || value is DBNull)
+                    return "NULL";
+                if (value is byte[] bytes)
+                    return $"<{bytes.Length} bytes>";
+                string text;
+                if (value is DateTime dateTime)
+                    text = dateTime.ToString("o", CultureInfo.InvariantCulture);
+                else if (value is DateTimeOffset dateTimeOffset)
+                    text = dateTimeOffset.ToString("o", CultureInfo.InvariantCulture);
+                else if (value is IFormattable formattable)
+                    text = formattable.ToString(null, CultureInfo.InvariantCulture);
+                else
+                    text = value.ToString();
+                if (text.Length > MaxLoggedValueLength)
+                    text = text.Substring(0, MaxLoggedValueLength) + "...";
+                return "'" + text + "'";
+            }
+        }
+
         protected abstract DbCommand CreateCommand(string commandText, IEnumerable<DbParameter> dbParameters, CommandType commandType);
 
         private DbCommand CreateCommandInternal(string commandText, IEnumerable<DbParameter> dbParameters, CommandType commandType)
@@ -259,7 +394,20 @@ namespace Atis.Orm.DataAccess
                 try
                 {
                     dbCommand = this.CreateCommandInternal(commandText, dbParameters, commandType);
-                    var dataReader = dbCommand.ExecuteReader(CommandBehavior.SequentialAccess);
+                    var commandLog = this.BeginCommandLog(dbCommand);
+                    DbDataReader dataReader;
+                    try
+                    {
+                        dataReader = dbCommand.ExecuteReader(CommandBehavior.SequentialAccess);
+                    }
+                    catch (Exception ex)
+                    {
+                        commandLog.Fail(ex);
+                        throw;
+                    }
+                    // For a streamed result the time logged is the time to open the reader; the rows are
+                    // read later, by whoever holds the session.
+                    commandLog.Complete("OpenReader", null);
                     // The session guards its own reads with the same detector: this section ends when the
                     // session is handed back, and each read on it is an operation in its own right. That is
                     // the only shape that works -- a section held for the life of the session would have to
@@ -293,7 +441,18 @@ namespace Atis.Orm.DataAccess
                 try
                 {
                     dbCommand = this.CreateCommandInternal(commandText, dbParameters, commandType);
-                    var dataReader = await dbCommand.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+                    var commandLog = this.BeginCommandLog(dbCommand);
+                    DbDataReader dataReader;
+                    try
+                    {
+                        dataReader = await dbCommand.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        commandLog.Fail(ex);
+                        throw;
+                    }
+                    commandLog.Complete("OpenReader", null);
                     return new DbReaderSession(dataReader, dbCommand, this, elementFactory, this.SessionConcurrencyDetector);
                 }
                 catch
@@ -321,7 +480,18 @@ namespace Atis.Orm.DataAccess
                 {
                     using (var command = this.CreateCommandInternal(commandText, dbParameters, commandType))
                     {
-                        return command.ExecuteNonQuery();
+                        var commandLog = this.BeginCommandLog(command);
+                        try
+                        {
+                            var rowsAffected = command.ExecuteNonQuery();
+                            commandLog.Complete("ExecuteNonQuery", rowsAffected);
+                            return rowsAffected;
+                        }
+                        catch (Exception ex)
+                        {
+                            commandLog.Fail(ex);
+                            throw;
+                        }
                     }
                 }
                 finally
@@ -341,7 +511,18 @@ namespace Atis.Orm.DataAccess
                 {
                     using (var command = this.CreateCommandInternal(sql, dbParameters, text))
                     {
-                        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                        var commandLog = this.BeginCommandLog(command);
+                        try
+                        {
+                            var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                            commandLog.Complete("ExecuteNonQuery", rowsAffected);
+                            return rowsAffected;
+                        }
+                        catch (Exception ex)
+                        {
+                            commandLog.Fail(ex);
+                            throw;
+                        }
                     }
                 }
                 finally
@@ -365,7 +546,19 @@ namespace Atis.Orm.DataAccess
                 {
                     using (var command = this.CreateCommandInternal(commandText, dbParameters, commandType))
                     {
-                        return ConvertScalarResult<T>(command.ExecuteScalar());
+                        var commandLog = this.BeginCommandLog(command);
+                        object scalar;
+                        try
+                        {
+                            scalar = command.ExecuteScalar();
+                            commandLog.Complete("ExecuteScalar", null);
+                        }
+                        catch (Exception ex)
+                        {
+                            commandLog.Fail(ex);
+                            throw;
+                        }
+                        return ConvertScalarResult<T>(scalar);
                     }
                 }
                 finally
@@ -385,7 +578,19 @@ namespace Atis.Orm.DataAccess
                 {
                     using (var command = this.CreateCommandInternal(commandText, dbParameters, commandType))
                     {
-                        return ConvertScalarResult<T>(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
+                        var commandLog = this.BeginCommandLog(command);
+                        object scalar;
+                        try
+                        {
+                            scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                            commandLog.Complete("ExecuteScalar", null);
+                        }
+                        catch (Exception ex)
+                        {
+                            commandLog.Fail(ex);
+                            throw;
+                        }
+                        return ConvertScalarResult<T>(scalar);
                     }
                 }
                 finally
@@ -420,19 +625,31 @@ namespace Atis.Orm.DataAccess
                 try
                 {
                     using (var command = this.CreateCommandInternal(commandText, dbParameters, commandType))
-                    // Not SequentialAccess: OpenReader streams and benefits from it, this buffers the whole
-                    // result set anyway, so the constraint would only buy a way to break later.
-                    using (var reader = command.ExecuteReader(CommandBehavior.Default))
                     {
-                        // Read the seam once rather than once per row -- an override is free to compute it.
-                        var keyComparer = this.DictionaryKeyComparer ?? StringComparer.OrdinalIgnoreCase;
-                        var columnNames = GetColumnNames(reader, keyComparer);
-                        var rows = new List<IReadOnlyDictionary<string, object>>();
-                        while (reader.Read())
+                        var commandLog = this.BeginCommandLog(command);
+                        try
                         {
-                            rows.Add(ReadRow(reader, columnNames, keyComparer));
+                            // Not SequentialAccess: OpenReader streams and benefits from it, this buffers the whole
+                            // result set anyway, so the constraint would only buy a way to break later.
+                            using (var reader = command.ExecuteReader(CommandBehavior.Default))
+                            {
+                                // Read the seam once rather than once per row -- an override is free to compute it.
+                                var keyComparer = this.DictionaryKeyComparer ?? StringComparer.OrdinalIgnoreCase;
+                                var columnNames = GetColumnNames(reader, keyComparer);
+                                var rows = new List<IReadOnlyDictionary<string, object>>();
+                                while (reader.Read())
+                                {
+                                    rows.Add(ReadRow(reader, columnNames, keyComparer));
+                                }
+                                commandLog.Complete("ExecuteDictionary", rows.Count);
+                                return rows;
+                            }
                         }
-                        return rows;
+                        catch (Exception ex)
+                        {
+                            commandLog.Fail(ex);
+                            throw;
+                        }
                     }
                 }
                 finally
@@ -454,7 +671,17 @@ namespace Atis.Orm.DataAccess
                     {
                         // The reader cannot go in a `using` here: where the framework has DisposeAsync it is
                         // the one to call, so the disposal has to be spelled out in a finally.
-                        var reader = await command.ExecuteReaderAsync(CommandBehavior.Default, cancellationToken).ConfigureAwait(false);
+                        var commandLog = this.BeginCommandLog(command);
+                        DbDataReader reader;
+                        try
+                        {
+                            reader = await command.ExecuteReaderAsync(CommandBehavior.Default, cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            commandLog.Fail(ex);
+                            throw;
+                        }
                         try
                         {
                             // Read the seam once rather than once per row -- an override is free to compute it.
@@ -465,7 +692,13 @@ namespace Atis.Orm.DataAccess
                             {
                                 rows.Add(ReadRow(reader, columnNames, keyComparer));
                             }
+                            commandLog.Complete("ExecuteDictionary", rows.Count);
                             return rows;
+                        }
+                        catch (Exception ex)
+                        {
+                            commandLog.Fail(ex);
+                            throw;
                         }
                         finally
                         {

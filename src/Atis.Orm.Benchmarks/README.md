@@ -198,9 +198,9 @@ Two more things to keep in mind:
   it. All contenders in the `TopN` scenario use that projection, so the comparison stays fair.
   Projections must use **member-init** (`new T { X = ... }`); a plain constructor call
   (`new T(...)`) fails with "Members of the new expression are not set".
-- **The default `ILogger` writes the whole translation trace to `Console.Out`** on every
-  compiled-query cache miss. `SilentLoggerExtension` replaces it here — see the comments in that
-  file for why that matters inside a benchmark specifically.
+- **Logging is off unless a logger factory is supplied**, so the translation trace and the SQL log cost
+  nothing here. (Earlier the default logger wrote the whole trace to `Console.Out`, which is why a silent
+  logger used to be installed.)
 
 ## Adding scenarios
 

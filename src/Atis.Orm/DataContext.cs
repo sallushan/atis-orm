@@ -306,16 +306,18 @@ namespace Atis.Orm
         public virtual int SaveEntity<T>(T entity)
         {
             var state = GetRecordState(entity);
+            if (state != RecordState.Unchanged)
+                this.RaiseBeforeEntitySave(entity, state);
             switch (state)
             {
                 case RecordState.Unchanged:
                     return 0;
                 case RecordState.Added:
-                    return Verify<T>(this.EntityPersister.Insert(entity), "inserted");
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, this.EntityPersister.Insert(entity), "inserted");
                 case RecordState.Updated:
-                    return Verify<T>(this.EntityPersister.Update(entity, optimisticConcurrency: true), "updated");
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, this.EntityPersister.Update(entity, optimisticConcurrency: true), "updated");
                 case RecordState.Deleted:
-                    return Verify<T>(this.EntityPersister.Delete(entity, optimisticConcurrency: true), "deleted");
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, this.EntityPersister.Delete(entity, optimisticConcurrency: true), "deleted");
                 default:
                     throw new InvalidOperationException($"'{state}' is not a record state {nameof(SaveEntity)} knows how to act on.");
             }
@@ -326,20 +328,22 @@ namespace Atis.Orm
         public virtual async Task<int> SaveEntityAsync<T>(T entity, CancellationToken cancellationToken = default)
         {
             var state = GetRecordState(entity);
+            if (state != RecordState.Unchanged)
+                this.RaiseBeforeEntitySave(entity, state);
             switch (state)
             {
                 case RecordState.Unchanged:
                     return 0;
                 case RecordState.Added:
-                    return Verify<T>(
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
                         await this.EntityPersister.InsertAsync(entity, cancellationToken).ConfigureAwait(false),
                         "inserted");
                 case RecordState.Updated:
-                    return Verify<T>(
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
                         await this.EntityPersister.UpdateAsync(entity, optimisticConcurrency: true, cancellationToken).ConfigureAwait(false),
                         "updated");
                 case RecordState.Deleted:
-                    return Verify<T>(
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
                         await this.EntityPersister.DeleteAsync(entity, optimisticConcurrency: true, cancellationToken).ConfigureAwait(false),
                         "deleted");
                 default:
@@ -385,18 +389,20 @@ namespace Atis.Orm
             int chunkSizeBytes = StreamedColumnWrite.DefaultChunkSizeBytes)
         {
             var state = GetRecordState(entity);
+            if (state != RecordState.Unchanged)
+                this.RaiseBeforeEntitySave(entity, state);
             switch (state)
             {
                 case RecordState.Unchanged:
                     return 0;
                 case RecordState.Added:
-                    return Verify<T>(this.EntityPersister.Insert(entity, CreateStreamedWrite(onProgress, streams, chunkSizeBytes)), "inserted");
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, this.EntityPersister.Insert(entity, CreateStreamedWrite(onProgress, streams, chunkSizeBytes)), "inserted");
                 case RecordState.Updated:
-                    return Verify<T>(
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
                         this.EntityPersister.Update(entity, optimisticConcurrency: true, CreateStreamedWrite(onProgress, streams, chunkSizeBytes)),
                         "updated");
                 case RecordState.Deleted:
-                    return Verify<T>(this.EntityPersister.Delete(entity, optimisticConcurrency: true), "deleted");
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, this.EntityPersister.Delete(entity, optimisticConcurrency: true), "deleted");
                 default:
                     throw new InvalidOperationException($"'{state}' is not a record state {nameof(SaveWithProgress)} knows how to act on.");
             }
@@ -412,23 +418,25 @@ namespace Atis.Orm
             CancellationToken cancellationToken = default)
         {
             var state = GetRecordState(entity);
+            if (state != RecordState.Unchanged)
+                this.RaiseBeforeEntitySave(entity, state);
             switch (state)
             {
                 case RecordState.Unchanged:
                     return 0;
                 case RecordState.Added:
-                    return Verify<T>(
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
                         await this.EntityPersister.InsertAsync(entity, CreateStreamedWrite(onProgress, streams, chunkSizeBytes), cancellationToken)
                                   .ConfigureAwait(false),
                         "inserted");
                 case RecordState.Updated:
-                    return Verify<T>(
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
                         await this.EntityPersister.UpdateAsync(
                                       entity, optimisticConcurrency: true, CreateStreamedWrite(onProgress, streams, chunkSizeBytes), cancellationToken)
                                   .ConfigureAwait(false),
                         "updated");
                 case RecordState.Deleted:
-                    return Verify<T>(
+                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
                         await this.EntityPersister.DeleteAsync(entity, optimisticConcurrency: true, cancellationToken).ConfigureAwait(false),
                         "deleted");
                 default:
@@ -691,6 +699,61 @@ namespace Atis.Orm
             if (rowsAffected != 1)
                 throw new ConcurrencyViolationException(typeof(T), operationPastTense, rowsAffected);
             return rowsAffected;
+        }
+
+        private IEntitySaveInterceptor[] _entitySaveInterceptors;
+
+        private IEntitySaveInterceptor[] EntitySaveInterceptors
+        {
+            get
+            {
+                if (this._entitySaveInterceptors is null)
+                    this._entitySaveInterceptors = this.ServiceProvider.GetServices<IEntitySaveInterceptor>().ToArray();
+                return this._entitySaveInterceptors;
+            }
+        }
+
+        /// <summary>
+        ///     Raised just before <see cref="SaveEntity{T}(T)"/> (or one of its progress forms) writes an entity,
+        ///     after the registered <see cref="IEntitySaveInterceptor"/>s have run. The entity can still be
+        ///     changed. See <see cref="IEntitySaveInterceptor"/> for what a handler may do.
+        /// </summary>
+        public event EventHandler<EntitySaveEventArgs> BeforeEntitySave;
+
+        /// <summary>
+        ///     Raised after an entity was written and the write verified, after the registered
+        ///     <see cref="IEntitySaveInterceptor"/>s have run. The entity carries its read-back values.
+        /// </summary>
+        public event EventHandler<EntitySaveEventArgs> AfterEntitySave;
+
+        private void RaiseBeforeEntitySave<T>(T entity, RecordState state)
+        {
+            var interceptors = this.EntitySaveInterceptors;
+            var handler = this.BeforeEntitySave;
+            if (interceptors.Length == 0 && handler is null)
+                return;
+
+            var context = new EntitySaveContext(entity, typeof(T), state, rowsAffected: 0);
+            for (var i = 0; i < interceptors.Length; i++)
+                interceptors[i].BeforeSave(context);
+            handler?.Invoke(this, new EntitySaveEventArgs(context));
+        }
+
+        private int VerifyAndRaiseAfterEntitySave<T>(T entity, RecordState state, int rowsAffected, string operationPastTense)
+        {
+            // A write that failed verification is not a save, so no after-save hook sees it.
+            var verified = Verify<T>(rowsAffected, operationPastTense);
+
+            var interceptors = this.EntitySaveInterceptors;
+            var handler = this.AfterEntitySave;
+            if (interceptors.Length > 0 || handler != null)
+            {
+                var context = new EntitySaveContext(entity, typeof(T), state, verified);
+                for (var i = 0; i < interceptors.Length; i++)
+                    interceptors[i].AfterSave(context);
+                handler?.Invoke(this, new EntitySaveEventArgs(context));
+            }
+            return verified;
         }
 
         private IDbCommunication _dbCommunication;

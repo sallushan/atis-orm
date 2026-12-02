@@ -19,6 +19,9 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public static DataContextConfiguration UseUnitTestCustomization(this DataContextConfiguration config)
         {
             config.AddOrUpdateExtension(new UnitTestCustomizationContextExtension());
+            // Every executed SQL command is written to the test output. A test that calls UseLogging
+            // itself afterwards replaces this.
+            config.UseLogging(ConsoleCommandLoggerFactory.Instance);
             return config;
         }
     }

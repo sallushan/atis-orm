@@ -6,6 +6,8 @@ using Atis.SqlExpressionEngine.ExpressionConverters;
 using Atis.SqlExpressionEngine.Services;
 using Atis.SqlExpressionEngine.SqlExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,7 +32,14 @@ namespace Atis.Orm
             = new Dictionary<Type, ServiceCharacteristic>
             {
                 { typeof(IDataContextServices),    new ServiceCharacteristic(ServiceLifetime.Scoped) },
-                { typeof(ILogger),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
+                // The consumer's logging goes in through the factory; every component asks it for a logger of
+                // its own category, so the consumer can filter by category the usual way. ILogger is the
+                // translation trace's logger, which the engine's converters take as a dependency.
+                // Scoped, because they come from the context's own configuration (UseLogging): that keeps
+                // logging out of the process-wide provider cache key.
+                { typeof(ILoggerFactory),    new ServiceCharacteristic(ServiceLifetime.Scoped) },
+                { typeof(OrmLoggingOptions),    new ServiceCharacteristic(ServiceLifetime.Scoped) },
+                { typeof(ILogger),    new ServiceCharacteristic(ServiceLifetime.Scoped) },
                 { typeof(IExpressionEvaluator),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
                 { typeof(IVariableIdentityProvider),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
                 { typeof(IReflectionService), new ServiceCharacteristic(ServiceLifetime.Singleton) },
@@ -92,7 +101,10 @@ namespace Atis.Orm
                 { typeof(IAsyncQueryProvider),    new ServiceCharacteristic(ServiceLifetime.Scoped) },
 
                 { typeof(IExpressionPreprocessor), new ServiceCharacteristic(ServiceLifetime.Singleton, allowMultiple: true) },
-                { typeof(IQueryExecutionInterceptor), new ServiceCharacteristic(ServiceLifetime.Singleton, allowMultiple: true) },
+                // Scoped: a guard needs the context it runs for (the current user, a way to query), which a singleton
+                // cannot hold.
+                { typeof(IQueryExecutionInterceptor), new ServiceCharacteristic(ServiceLifetime.Scoped, allowMultiple: true) },
+                { typeof(IEntitySaveInterceptor), new ServiceCharacteristic(ServiceLifetime.Scoped, allowMultiple: true) },
                 { typeof(IExpressionConverterFactory<Expression, SqlExpression>), new ServiceCharacteristic(ServiceLifetime.Singleton, allowMultiple: true) },
 
                 { typeof(ILambdaParameterToDataSourceMapper),    new ServiceCharacteristic(ServiceLifetime.Transient) },
@@ -109,7 +121,12 @@ namespace Atis.Orm
             // Seeded per scope by DataContext; anything needing instance-level options (connection string,
             // command timeout, ...) reads them from here rather than capturing an extension instance.
             this.TryAdd<IDataContextServices, DataContextServices>();
-            this.TryAdd<ILogger, Logger>();
+            // Nothing is written until the consumer calls UseLogging (see OrmLogCategories).
+            this.TryAdd<ILoggerFactory>(p => p.GetRequiredService<IDataContextServices>().Configuration.FindExtension<OrmLoggingExtension>()?.LoggerFactory
+                                                ?? NullLoggerFactory.Instance);
+            this.TryAdd<OrmLoggingOptions>(p => p.GetRequiredService<IDataContextServices>().Configuration.FindExtension<OrmLoggingExtension>()?.Options
+                                                ?? new OrmLoggingOptions());
+            this.TryAdd<ILogger>(p => p.GetRequiredService<ILoggerFactory>().CreateLogger(OrmLogCategories.Translation));
             this.TryAdd<IExpressionEvaluator, ExpressionEvaluator>();
             this.TryAdd<IVariableIdentityProvider, VariableIdentityProvider>();
             this.TryAdd<IOrmReflectionService, OrmReflectionService>();
@@ -180,8 +197,19 @@ namespace Atis.Orm
         }
 
         /// <summary>
-        ///     Registers a hook that sees every query's LINQ expression before it runs, on cache hits too.
-        ///     See <see cref="IQueryExecutionInterceptor"/>.
+        ///     Registers hooks around the save of a single entity (<c>BeforeSave</c> / <c>AfterSave</c>).
+        ///     See <see cref="IEntitySaveInterceptor"/>.
+        /// </summary>
+        public OrmServiceBuilder AddEntitySaveInterceptor<TImplementation>()
+            where TImplementation : class, IEntitySaveInterceptor
+        {
+            this.TryAdd<IEntitySaveInterceptor, TImplementation>();
+            return this;
+        }
+
+        /// <summary>
+        ///     Registers a hook that sees every query before it runs, on cache hits too, and can run
+        ///     queries of its own to decide. See <see cref="IQueryExecutionInterceptor"/>.
         /// </summary>
         public OrmServiceBuilder AddQueryExecutionInterceptor<TImplementation>()
             where TImplementation : class, IQueryExecutionInterceptor

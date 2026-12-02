@@ -30,17 +30,17 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             public string Name { get; set; }
         }
 
-        // Interceptors are singletons of the provider, so what they saw is kept in statics.
+        // Interceptors are created per context, so what they saw is kept in statics for the test to read.
         private static readonly List<string> Seen = new List<string>();
 
         /// <summary>A realistic validator: refuse a query that has no Where at all.</summary>
         public class RequireWhereInterceptor : IQueryExecutionInterceptor
         {
-            public void QueryExecuting(Expression expression)
+            public void QueryExecuting(QueryExecutingContext context)
             {
                 lock (Seen) Seen.Add("where-check");
                 var finder = new WhereFinder();
-                finder.Visit(expression);
+                finder.Visit(context.Expression);
                 if (!finder.Found)
                     throw new InvalidOperationException("Every query must be filtered.");
             }
@@ -60,13 +60,13 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
         public class SecondInterceptor : IQueryExecutionInterceptor
         {
-            public void QueryExecuting(Expression expression)
+            public void QueryExecuting(QueryExecutingContext context)
             {
                 lock (Seen) Seen.Add("second");
             }
         }
 
-        public class InterceptorExtension : IServiceContextExtension, IServiceProviderCacheKeyContributor
+        public class InterceptorExtension : IServiceContextExtension
         {
             public void AddServices(IServiceCollection services)
             {
@@ -74,10 +74,6 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                     .AddQueryExecutionInterceptor<RequireWhereInterceptor>()
                     .AddQueryExecutionInterceptor<SecondInterceptor>();
             }
-
-            // A singleton changes the shape of the service graph, so it must split the provider cache;
-            // otherwise this context would reuse another test's provider, which has no interceptors.
-            public object GetServiceProviderCacheKey() => typeof(InterceptorExtension);
         }
 
         private sealed class InterceptedDbContext : OrmDbContext
@@ -182,6 +178,154 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 Assert.AreEqual(0, affected);
                 Assert.AreEqual(1, Seen.Count(x => x == "where-check"), "A non-query execution is an execution too.");
             });
+        }
+
+        // ---- guards on bulk operations ------------------------------------------------------------------
+
+        private static readonly List<string> Operations = new List<string>();
+        private static readonly List<string> BoundMembers = new List<string>();
+
+        /// <summary>Notes what kind of operation each query is, and which members an update sets.</summary>
+        public class RecordingInterceptor : IQueryExecutionInterceptor
+        {
+            public void QueryExecuting(QueryExecutingContext context)
+            {
+                lock (Operations)
+                    Operations.Add($"{context.Operation}:{context.EntityType?.Name}");
+                if (context.Operation == QueryOperation.Update)
+                {
+                    lock (BoundMembers)
+                        BoundMembers.AddRange(context.GetUpdateBindings().Select(x => x.Member.Name));
+                }
+            }
+        }
+
+        /// <summary>
+        ///     The motivating case: an update or delete must fail if any row it would touch is frozen. The check
+        ///     is a query over the rows the operation is about to affect, run before the operation is.
+        /// </summary>
+        public class FrozenRowGuard : IQueryExecutionInterceptor
+        {
+            public void QueryExecuting(QueryExecutingContext context)
+            {
+                if (context.Operation != QueryOperation.Update && context.Operation != QueryOperation.Delete)
+                    return;
+                if (context.EntityType != typeof(InterceptedItem))
+                    return;
+
+                // Count rather than Any: a bare Any() at the top of a query is not translated yet.
+                var frozen = context.GetAffectedRows<InterceptedItem>().Where(x => x.Name.StartsWith("frozen")).Count();
+                if (frozen > 0)
+                    throw new InvalidOperationException("A frozen item cannot be changed.");
+            }
+        }
+
+        public class GuardExtension : IServiceContextExtension
+        {
+            public void AddServices(IServiceCollection services)
+            {
+                new OrmServiceBuilder(services)
+                    .AddQueryExecutionInterceptor<RecordingInterceptor>()
+                    .AddQueryExecutionInterceptor<FrozenRowGuard>();
+            }
+        }
+
+        private sealed class GuardedDbContext : OrmDbContext
+        {
+            protected override void OnConfiguring(DataContextConfiguration config)
+            {
+                base.OnConfiguring(config);
+                config.AddOrUpdateExtension(new GuardExtension());
+            }
+        }
+
+        private static void ClearGuardRecords()
+        {
+            lock (Operations) Operations.Clear();
+            lock (BoundMembers) BoundMembers.Clear();
+        }
+
+        [TestMethod]
+        public void The_context_tells_the_interceptor_what_kind_of_operation_it_is_and_which_entity_it_writes()
+        {
+            ClearGuardRecords();
+            using var db = new GuardedDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "plain-1" });
+                db.CreateQuery<InterceptedItem>().Update(x => new InterceptedItem { Name = "plain-2" }, x => x.Name == "plain-1");
+                db.CreateQuery<InterceptedItem>().Where(x => x.Name == "plain-2").ToList();
+                db.CreateQuery<InterceptedItem>().Delete(x => x.Name == "plain-2");
+            });
+
+            // The guard's own check queries are selects too, so they show up between the writes.
+            var writes = Operations.Where(x => !x.StartsWith("Select")).ToArray();
+            CollectionAssert.AreEqual(
+                new[] { "Insert:InterceptedItem", "Update:InterceptedItem", "Delete:InterceptedItem" },
+                writes);
+            Assert.IsTrue(Operations.Contains("Select:"), "A select carries no target entity.");
+        }
+
+        [TestMethod]
+        public void The_interceptor_can_read_which_members_an_update_sets()
+        {
+            ClearGuardRecords();
+            using var db = new GuardedDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                db.CreateQuery<InterceptedItem>().Update(x => new InterceptedItem { Name = "renamed" }, x => x.Name == "nobody");
+            });
+
+            CollectionAssert.AreEqual(new[] { nameof(InterceptedItem.Name) }, BoundMembers.ToArray());
+        }
+
+        [TestMethod]
+        public void A_bulk_update_that_would_touch_a_frozen_row_is_refused_before_it_runs()
+        {
+            ClearGuardRecords();
+            using var db = new GuardedDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "frozen-1" });
+                db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "open-1" });
+
+                // Touches only the open row: allowed.
+                var changed = db.CreateQuery<InterceptedItem>().Update(x => new InterceptedItem { Name = "open-2" }, x => x.Name == "open-1");
+                Assert.AreEqual(1, changed);
+
+                // Touches both: refused as a whole, so nothing changes, not even the open row.
+                var ex = Assert.ThrowsException<InvalidOperationException>(
+                    () => db.CreateQuery<InterceptedItem>().Update(x => new InterceptedItem { Name = "everything" }, x => x.Name.EndsWith("-1") || x.Name == "open-2"));
+                Assert.AreEqual("A frozen item cannot be changed.", ex.Message);
+                Assert.AreEqual(1, db.CreateQuery<InterceptedItem>().Where(x => x.Name == "open-2").Count(), "The refused update must not have run at all.");
+            });
+        }
+
+        [TestMethod]
+        public void A_bulk_delete_that_would_touch_a_frozen_row_is_refused_and_one_that_does_not_runs()
+        {
+            ClearGuardRecords();
+            using var db = new GuardedDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "frozen-9" });
+                db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "open-9" });
+
+                Assert.ThrowsException<InvalidOperationException>(
+                    () => db.CreateQuery<InterceptedItem>().Delete(x => x.Name.EndsWith("-9")));
+
+                Assert.AreEqual(1, db.CreateQuery<InterceptedItem>().Delete(x => x.Name == "open-9"));
+            });
+        }
+
+        [TestMethod]
+        public void Affected_rows_are_only_available_for_an_update_or_a_delete()
+        {
+            var select = Expression.Constant(1);
+            var context = new QueryExecutingContext(select, null);
+            Assert.AreEqual(QueryOperation.Select, context.Operation);
+            Assert.ThrowsException<InvalidOperationException>(() => context.GetAffectedRows<InterceptedItem>());
+            Assert.ThrowsException<InvalidOperationException>(() => context.GetUpdateBindings());
         }
     }
 }
