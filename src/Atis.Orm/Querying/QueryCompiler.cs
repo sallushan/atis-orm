@@ -10,6 +10,7 @@ using System.Linq.Expressions;
 using Atis.Orm.Abstractions;
 using Atis.Orm.Services;
 using Atis.Orm.Translation;
+using Microsoft.Extensions.Logging;
 namespace Atis.Orm.Querying
 {
     public class QueryCompiler : IQueryCompiler
@@ -18,9 +19,11 @@ namespace Atis.Orm.Querying
         private readonly ICommandRenderer commandRenderer;
         private readonly IDbParameterFactory dbParameterFactory;
         private readonly IElementFactoryBuilder elementFactoryBuilder;
+        private readonly ILogger logger;
 
-        public QueryCompiler(IQueryTranslator queryTranslator, ICommandRenderer commandRenderer, IDbParameterFactory dbParameterFactory, IElementFactoryBuilder elementFactoryBuilder)
+        public QueryCompiler(IQueryTranslator queryTranslator, ICommandRenderer commandRenderer, IDbParameterFactory dbParameterFactory, IElementFactoryBuilder elementFactoryBuilder, ILogger logger = null)
         {
+            this.logger = logger;
             this.queryTranslator = queryTranslator;
             this.commandRenderer = commandRenderer;
             this.dbParameterFactory = dbParameterFactory;
@@ -49,7 +52,7 @@ namespace Atis.Orm.Querying
                                 || queryTranslationResult.SqlExpression is SqlDeleteExpression;
             Func<IDataReader, object> elementFactory = null;
             if (!isNonQuery)
-                elementFactory = this.CreateElementFactory(expression, queryTranslationResult.SqlExpression);
+                elementFactory = this.CreateElementFactory(expression, queryTranslationResult);
             return this.CreateCompiledQuery(queryTranslationResult.SqlTranslation, isNonQuery, elementFactory);
         }
 
@@ -75,7 +78,19 @@ namespace Atis.Orm.Querying
                                 ??
                                 throw new InvalidOperationException($"A query with child collections must be a {nameof(SqlDerivedTableExpression)}, but it is '{queryTranslationResult.SqlExpression.GetType().Name}'.");
             var childQueries = queryTranslationResult.Children.Select(x => x.ChildQuery).ToArray();
-            var factory = this.elementFactoryBuilder.CreateChildAwareElementFactory(expression, parentQuery, childQueries);
+            ChildAwareElementFactory factory;
+            try
+            {
+                factory = this.elementFactoryBuilder.CreateChildAwareElementFactory(expression, parentQuery, childQueries);
+            }
+            catch (Exception ex)
+            {
+                var all = new[] { queryTranslationResult.SqlTranslation }
+                            .Concat(queryTranslationResult.Children.Select(x => x.Translation))
+                            .ToArray();
+                this.LogElementFactoryFailure(ex, all);
+                throw;
+            }
 
             var parent = this.CreateCompiledQuery(queryTranslationResult.SqlTranslation, isNonQuery: false, elementFactory: null);
             var children = new ICompiledQuery[childQueries.Length];
@@ -89,9 +104,40 @@ namespace Atis.Orm.Querying
             return new ChildAwareCompiledQuery(parent, children, factory.ParentFactory);
         }
 
-        private Func<IDataReader, object> CreateElementFactory(Expression expression, SqlExpression sqlExpression)
+        private Func<IDataReader, object> CreateElementFactory(Expression expression, QueryTranslationResult queryTranslationResult)
         {
-            return this.elementFactoryBuilder.CreateElementFactory(expression, sqlExpression);
+            var sqlExpression = queryTranslationResult.SqlExpression;
+            try
+            {
+                return this.elementFactoryBuilder.CreateElementFactory(expression, sqlExpression);
+            }
+            catch (Exception ex)
+            {
+                this.LogElementFactoryFailure(ex, queryTranslationResult.SqlTranslation);
+                throw;
+            }
+        }
+
+        /// <summary>
+        ///     The SQL was already produced when the element factory failed, and it is the first thing needed to
+        ///     understand why: without it the consumer has to dig through the engine to see what was generated.
+        ///     Uses a plain text join of the fragments - not the renderer - so a renderer problem cannot hide it.
+        ///     Parameter values are left out.
+        /// </summary>
+        private void LogElementFactoryFailure(Exception ex, params SqlTranslationResult[] translations)
+        {
+            if (this.logger is null || !this.logger.IsEnabled(LogLevel.Error))
+                return;
+            try
+            {
+                var sql = string.Join(Environment.NewLine + "-- next statement --" + Environment.NewLine,
+                                      translations.Select(x => FragmentDiagnosticText.Describe(x.Fragments)));
+                this.logger.LogError(ex, "Could not create the element factory (the SQL itself was translated). Generated SQL:{NewLine}{Sql}", Environment.NewLine, sql);
+            }
+            catch
+            {
+                // Logging must never replace the real exception.
+            }
         }
     }
 }
