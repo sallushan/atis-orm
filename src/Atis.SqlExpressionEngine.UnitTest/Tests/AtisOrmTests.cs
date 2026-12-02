@@ -305,7 +305,7 @@ WHERE (t1.[PK] = @p0)
             var queryResult = dbc.TranslateToSql(q);
             Console.WriteLine(queryResult);
             // `exists` is a predicate, so comparing it with a bool first turns it into a value
-            // via `CASE WHEN ... THEN 1 ELSE 0 END`; the captured `flag` becomes @p2.
+            // via `CASE WHEN ... THEN cast(1 as bit) ELSE cast(0 as bit) END`; the captured `flag` becomes @p2.
             string expectedResult = @"
 SELECT t1.[Id] AS [Id], t1.[FRST_NM] AS [FirstName], t1.[LAST_NM] AS [LastName], t1.[CountryId] AS [CountryId]
 FROM [dbo].[AUTHOR] AS t1
@@ -313,7 +313,7 @@ WHERE (CASE WHEN EXISTS(
 	SELECT @p0 AS [Col1]
 	FROM [BOOK] AS t2
 	WHERE (t1.[Id] = t2.[AuthorId]) AND (t2.[BOOK_TITLE] = @p1)
-) THEN 1 ELSE 0 END = @p2)
+) THEN cast(1 as bit) ELSE cast(0 as bit) END = @p2)
 ";
             ValidateQueryResults(queryResult, expectedResult);
         }
@@ -369,7 +369,7 @@ WHERE (CASE WHEN EXISTS(
 	SELECT @p0 AS [Col1]
 	FROM [BOOK] AS t2
 	WHERE (t1.[Id] = t2.[AuthorId]) AND (t2.[BOOK_TITLE] = @p1)
-) THEN 1 ELSE 0 END = @p2)
+) THEN cast(1 as bit) ELSE cast(0 as bit) END = @p2)
 ");
         }
 

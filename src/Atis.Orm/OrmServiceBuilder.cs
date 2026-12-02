@@ -3,6 +3,7 @@ using Atis.Expressions;
 using Atis.SqlExpressionEngine;
 using Atis.SqlExpressionEngine.Abstractions;
 using Atis.SqlExpressionEngine.ExpressionConverters;
+using Atis.SqlExpressionEngine.Postprocessors;
 using Atis.SqlExpressionEngine.Services;
 using Atis.SqlExpressionEngine.SqlExpressions;
 using Microsoft.Extensions.DependencyInjection;
@@ -101,6 +102,8 @@ namespace Atis.Orm
                 { typeof(IAsyncQueryProvider),    new ServiceCharacteristic(ServiceLifetime.Scoped) },
 
                 { typeof(IExpressionPreprocessor), new ServiceCharacteristic(ServiceLifetime.Singleton, allowMultiple: true) },
+                // Singleton like the provider that takes them all; each one is stateless.
+                { typeof(ISqlExpressionPostprocessor), new ServiceCharacteristic(ServiceLifetime.Singleton, allowMultiple: true) },
                 // Scoped: a guard needs the context it runs for (the current user, a way to query), which a singleton
                 // cannot hold.
                 { typeof(IQueryExecutionInterceptor), new ServiceCharacteristic(ServiceLifetime.Scoped, allowMultiple: true) },
@@ -148,6 +151,8 @@ namespace Atis.Orm
             this.TryAdd<IElementFactoryBuilder, ElementFactoryBuilder>();
             this.TryAdd<IExpressionPreprocessorProvider, OrmExpressionPreprocessorProvider>();
             this.TryAdd<ISqlExpressionPostprocessorProvider, SqlExpressionPostprocessorProvider>();
+            // A top-level Any() converts to a bare EXISTS, which is not a statement; this makes it one.
+            this.TryAdd<ISqlExpressionPostprocessor, ExistsToQueryPostprocessor>();
             this.TryAdd<ISqlNaming, SqlNaming>();
             this.TryAdd<ISqlExpressionTranslator, SqlExpressionTranslatorBase>();
             this.TryAdd<ICommandRenderer, CommandRenderer>();

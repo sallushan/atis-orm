@@ -179,8 +179,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var withValue = CreateRenderer().Render(translation.Fragments, p => p.InitialValue);
             var withNull = CreateRenderer().Render(translation.Fragments, p => null);
 
-            StringAssert.Contains(withValue.Sql, "CASE WHEN (t1.[Department] = @p0) THEN 1 ELSE 0 END");
-            StringAssert.Contains(withNull.Sql, "CASE WHEN (t1.[Department] IS NULL) THEN 1 ELSE 0 END");
+            StringAssert.Contains(withValue.Sql, "CASE WHEN (t1.[Department] = @p0) THEN cast(1 as bit) ELSE cast(0 as bit) END");
+            StringAssert.Contains(withNull.Sql, "CASE WHEN (t1.[Department] IS NULL) THEN cast(1 as bit) ELSE cast(0 as bit) END");
         }
 
         [TestMethod]

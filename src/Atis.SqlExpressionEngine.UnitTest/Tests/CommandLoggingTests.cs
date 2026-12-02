@@ -66,6 +66,12 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 private sealed class NoScope : IDisposable { public void Dispose() { } }
             }
 
+            public void Clear()
+            {
+                lock (this.Entries)
+                    this.Entries.Clear();
+            }
+
             public List<Entry> For(string category)
             {
                 lock (this.Entries)
@@ -89,6 +95,72 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 base.OnConfiguring(config);
                 // After UseSqlServer on purpose: the order must not matter.
                 config.UseLogging(this.factory, this.configure);
+            }
+        }
+
+        private static string InsertProbeRow(LoggedDbContext db)
+        {
+            var name = "any-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            db.GetDbCommunication().ExecuteNonQueryCommand(
+                "insert into dbo.PricedItem (Name) values ('" + name + "')", null, System.Data.CommandType.Text);
+            return name;
+        }
+
+        private static void DeleteProbeRow(LoggedDbContext db, string name)
+        {
+            db.GetDbCommunication().ExecuteNonQueryCommand(
+                "delete from dbo.PricedItem where Name = '" + name + "'", null, System.Data.CommandType.Text);
+        }
+
+        [TestMethod]
+        public void A_top_level_Any_runs_answers_and_is_logged()
+        {
+            var factory = new CapturingLoggerFactory();
+            using var db = new LoggedDbContext(factory);
+            var present = InsertProbeRow(db);
+            try
+            {
+                var absent = "absent-" + Guid.NewGuid().ToString("N");
+                factory.Clear();
+
+                Assert.IsTrue(db.CreateQuery<LoggedItem>().Any(x => x.Name == present));
+                Assert.IsFalse(db.CreateQuery<LoggedItem>().Any(x => x.Name == absent));
+                Assert.IsTrue(db.CreateQuery<LoggedItem>().Where(x => x.Name == present).Any());
+                Assert.IsFalse(db.CreateQuery<LoggedItem>().Where(x => x.Name == absent).Any());
+                // Without a predicate the answer is about the whole table, which now holds at least our row.
+                Assert.IsTrue(db.CreateQuery<LoggedItem>().Any());
+
+                var entries = factory.For(OrmLogCategories.Command);
+                Assert.AreEqual(5, entries.Count, "Each Any() is one command, and each is logged.");
+                StringAssert.Contains(entries[0].Message, "EXISTS");
+            }
+            finally
+            {
+                DeleteProbeRow(db, present);
+            }
+        }
+
+        [TestMethod]
+        public async Task A_top_level_AnyAsync_runs_answers_and_is_logged()
+        {
+            var factory = new CapturingLoggerFactory();
+            using var db = new LoggedDbContext(factory);
+            var present = InsertProbeRow(db);
+            try
+            {
+                var absent = "absent-" + Guid.NewGuid().ToString("N");
+                factory.Clear();
+
+                Assert.IsTrue(await db.CreateQuery<LoggedItem>().AnyAsync(x => x.Name == present));
+                Assert.IsFalse(await db.CreateQuery<LoggedItem>().AnyAsync(x => x.Name == absent));
+                Assert.IsTrue(await db.CreateQuery<LoggedItem>().Where(x => x.Name == present).AnyAsync());
+                Assert.IsTrue(await db.CreateQuery<LoggedItem>().AnyAsync());
+
+                Assert.AreEqual(4, factory.For(OrmLogCategories.Command).Count);
+            }
+            finally
+            {
+                DeleteProbeRow(db, present);
             }
         }
 

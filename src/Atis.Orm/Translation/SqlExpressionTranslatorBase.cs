@@ -879,12 +879,28 @@ namespace Atis.Orm.Translation
             {
                 this.Append("CASE WHEN ");
                 this.TranslateExpression(node);
-                this.Append(" THEN 1 ELSE 0 END");
+                this.Append($" THEN {this.GetTrueLiteral()} ELSE {this.GetFalseLiteral()} END");
             }
             else
             {
                 this.TranslateExpression(node);
             }
+        }
+
+        /// <summary>
+        ///     How <em>true</em> is written when a condition is used as a value (<c>CASE WHEN c THEN true ELSE false END</c>).
+        ///     The default, <c>1</c>, is the neutral spelling; a dialect with a real boolean type overrides it, so that the
+        ///     value comes back as one (SQL Server: <c>cast(1 as bit)</c>, PostgreSQL: <c>TRUE</c>).
+        /// </summary>
+        protected virtual string GetTrueLiteral()
+        {
+            return "1";
+        }
+
+        /// <summary>The counterpart of <see cref="GetTrueLiteral"/>; the default is <c>0</c>.</summary>
+        protected virtual string GetFalseLiteral()
+        {
+            return "0";
         }
 
         #endregion

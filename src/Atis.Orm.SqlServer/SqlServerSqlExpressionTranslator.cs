@@ -42,6 +42,15 @@ namespace Atis.Orm.SqlServer
         protected override bool RewriteApplyAsJoin => this.rewriteApplyAsJoin;
 
         /// <summary>
+        ///     SQL Server has no boolean type to return; a condition used as a value is a <c>bit</c>, which is what
+        ///     the reader gets when it asks for a <see cref="bool"/>. A bare <c>1</c> would be an int.
+        /// </summary>
+        protected override string GetTrueLiteral() => "cast(1 as bit)";
+
+        /// <summary>The counterpart of <see cref="GetTrueLiteral"/>.</summary>
+        protected override string GetFalseLiteral() => "cast(0 as bit)";
+
+        /// <summary>
         ///     SQL Server runs <c>ROWS</c> with any bound, but <c>RANGE</c> only with UNBOUNDED and CURRENT ROW. It rejects
         ///     <c>RANGE 3 PRECEDING</c> at run time with a message that does not name the cause, so it is refused here.
         /// </summary>

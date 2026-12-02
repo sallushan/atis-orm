@@ -251,6 +251,43 @@ namespace Atis.Orm
         }
 
         /// <summary>
+        ///     The asynchronous <see cref="Queryable.Any{TSource}(IQueryable{TSource})"/>: whether the query
+        ///     matches at least one row. The database answers it (<c>EXISTS</c>); no row is brought back.
+        /// </summary>
+        public static Task<bool> AnyAsync<T>(
+            this IQueryable<T> query,
+            CancellationToken cancellationToken = default)
+        {
+            if (query is null)
+                throw new ArgumentNullException(nameof(query));
+
+            var anyMethod = new Func<IQueryable<T>, bool>(Queryable.Any).Method;
+            var call = Expression.Call(null, anyMethod, query.Expression);
+
+            return query.Provider.RequireAsync().ExecuteAsync<Task<bool>>(call, cancellationToken);
+        }
+
+        /// <summary>
+        ///     The asynchronous <see cref="Queryable.Any{TSource}(IQueryable{TSource}, Expression{Func{TSource, bool}})"/>:
+        ///     whether at least one row matches <paramref name="predicate"/>.
+        /// </summary>
+        public static Task<bool> AnyAsync<T>(
+            this IQueryable<T> query,
+            Expression<Func<T, bool>> predicate,
+            CancellationToken cancellationToken = default)
+        {
+            if (query is null)
+                throw new ArgumentNullException(nameof(query));
+            if (predicate is null)
+                throw new ArgumentNullException(nameof(predicate));
+
+            var anyMethod = new Func<IQueryable<T>, Expression<Func<T, bool>>, bool>(Queryable.Any).Method;
+            var call = Expression.Call(null, anyMethod, query.Expression, Expression.Quote(predicate));
+
+            return query.Provider.RequireAsync().ExecuteAsync<Task<bool>>(call, cancellationToken);
+        }
+
+        /// <summary>
         ///     <para>
         ///         Reads one binary column of one row as a stream, so that a value too large to want in
         ///         memory -- a document, an image, a backup -- crosses the connection in pieces as it is
