@@ -25,13 +25,14 @@ namespace Atis.Orm.Querying
         private readonly IQueryContext queryContext;
 
         private readonly IQueryExecutionInterceptor[] interceptors;
-        private readonly IServiceProvider serviceProvider;
+        private readonly IReflectionService reflectionService;
+        private IAsyncQueryProvider uninterceptedProvider;
 
-        public QueryExecutor(IDatabaseAdapter dbAdapter, ICompiledQueryCacheProvider queryCacheProvider, IQueryCompiler queryCompiler, IExpressionVariableValuesExtractor expressionVariableValuesExtractor, INavigationInitializer navigationInitializer, IQueryContext queryContext, IEnumerable<IQueryExecutionInterceptor> interceptors = null, IServiceProvider serviceProvider = null)
+        public QueryExecutor(IDatabaseAdapter dbAdapter, ICompiledQueryCacheProvider queryCacheProvider, IQueryCompiler queryCompiler, IExpressionVariableValuesExtractor expressionVariableValuesExtractor, INavigationInitializer navigationInitializer, IQueryContext queryContext, IEnumerable<IQueryExecutionInterceptor> interceptors = null, IReflectionService reflectionService = null)
         {
-            // Only used to build the queries an interceptor asks for (QueryExecutingContext.GetAffectedRows),
+            // Only used to build the queries an interceptor asks for (IQueryExecutingContext.AffectedRows),
             // so it is optional: an executor made by hand, with no interceptors, never needs it.
-            this.serviceProvider = serviceProvider;
+            this.reflectionService = reflectionService;
             this.interceptors = interceptors?.ToArray() ?? new IQueryExecutionInterceptor[0];
             this.queryContext = queryContext ?? throw new ArgumentNullException(nameof(queryContext));
             this.dbAdapter = dbAdapter ?? throw new ArgumentNullException(nameof(dbAdapter));
@@ -43,6 +44,7 @@ namespace Atis.Orm.Querying
 
         public virtual TResult Execute<TResult>(Expression expression)
         {
+            this.RunInterceptorsAsync(expression, CancellationToken.None).GetAwaiter().GetResult();
             IExecutionContext executionContext = this.GetExecutionContext(expression);
             if (executionContext.IsNonQuery)
             {
@@ -62,9 +64,49 @@ namespace Atis.Orm.Querying
             }
         }
 
+        private static readonly MethodInfo ExecuteTaskMethod = typeof(QueryExecutor).GetMethod(nameof(ExecuteTaskAsync), BindingFlags.NonPublic | BindingFlags.Instance);
+        private static readonly MethodInfo ExecuteStreamMethod = typeof(QueryExecutor).GetMethod(nameof(ExecuteStream), BindingFlags.NonPublic | BindingFlags.Instance);
+
+        /// <summary>
+        ///     The caller gets <typeparamref name="TResult"/> back synchronously (a <c>Task&lt;T&gt;</c> or an
+        ///     <c>IAsyncEnumerable&lt;T&gt;</c>), so the interceptors run inside it: awaited before the task does its
+        ///     work, or on the first step of the sequence. A refusal therefore surfaces when the task is awaited or the
+        ///     sequence is enumerated.
+        /// </summary>
         public virtual TResult ExecuteAsync<TResult>(Expression expression, CancellationToken cancellationToken)
         {
-            IExecutionContext executionContext = this.GetExecutionContext(expression);
+            var resultType = typeof(TResult);
+            if (resultType.IsGenericType)
+            {
+                var definition = resultType.GetGenericTypeDefinition();
+                var elementType = resultType.GetGenericArguments()[0];
+                if (definition == typeof(Task<>))
+                    return (TResult)ExecuteTaskMethod.MakeGenericMethod(elementType).Invoke(this, new object[] { expression, cancellationToken });
+                if (definition == typeof(IAsyncEnumerable<>))
+                    return (TResult)ExecuteStreamMethod.MakeGenericMethod(elementType).Invoke(this, new object[] { expression });
+            }
+            throw new InvalidOperationException($"Expected TResult to be Task<T> or IAsyncEnumerable<T>, but got {resultType.Name}");
+        }
+
+        private async Task<T> ExecuteTaskAsync<T>(Expression expression, CancellationToken cancellationToken)
+        {
+            await this.RunInterceptorsAsync(expression, cancellationToken).ConfigureAwait(false);
+            var executionContext = this.GetExecutionContext(expression);
+            return await this.ExecuteAsyncCore<Task<T>>(executionContext, cancellationToken).ConfigureAwait(false);
+        }
+
+        private IAsyncEnumerable<T> ExecuteStream<T>(Expression expression)
+        {
+            return new DeferredAsyncEnumerable<T>(async cancellationToken =>
+            {
+                await this.RunInterceptorsAsync(expression, cancellationToken).ConfigureAwait(false);
+                var executionContext = this.GetExecutionContext(expression);
+                return this.ExecuteAsyncCore<IAsyncEnumerable<T>>(executionContext, cancellationToken);
+            });
+        }
+
+        private TResult ExecuteAsyncCore<TResult>(IExecutionContext executionContext, CancellationToken cancellationToken)
+        {
             if (executionContext.IsNonQuery)
             {
                 var result = this.dbAdapter.ExecuteNonQueryAsync(executionContext.Sql, executionContext.DbParameters, cancellationToken);
@@ -72,13 +114,14 @@ namespace Atis.Orm.Querying
             }
             else if (executionContext is IChildAwareExecutionContext childAware)
             {
-                return this.ExecuteChildAware<TResult>(childAware, cancellationToken);
+                return this.ExecuteChildAwareAsync<TResult>(childAware, cancellationToken);
             }
             else
             {
                 return this.dbAdapter.ExecuteAsync<TResult>(executionContext.Sql, executionContext.DbParameters, this.WrapWithNavigationInitializer(executionContext.ElementFactory), cancellationToken);
             }
         }
+
 
         private static readonly MethodInfo OpenStreamChildAwareMethod = typeof(QueryExecutor).GetMethod(nameof(StreamChildAware), BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly MethodInfo OpenTaskChildAwareMethod = typeof(QueryExecutor).GetMethod(nameof(TaskChildAwareAsync), BindingFlags.NonPublic | BindingFlags.Instance);
@@ -88,7 +131,7 @@ namespace Atis.Orm.Querying
         ///     caller gets <typeparamref name="TResult"/> back synchronously (an <c>IAsyncEnumerable&lt;T&gt;</c> or a
         ///     <c>Task&lt;T&gt;</c>), so the loading is deferred into it.
         /// </summary>
-        private TResult ExecuteChildAware<TResult>(IChildAwareExecutionContext childAware, CancellationToken cancellationToken)
+        private TResult ExecuteChildAwareAsync<TResult>(IChildAwareExecutionContext childAware, CancellationToken cancellationToken)
         {
             var resultType = typeof(TResult);
             if (resultType.IsGenericType)
@@ -179,6 +222,7 @@ namespace Atis.Orm.Querying
             if (elementFactory is null)
                 throw new ArgumentNullException(nameof(elementFactory));
 
+            this.RunInterceptorsAsync(expression, CancellationToken.None).GetAwaiter().GetResult();
             var executionContext = this.GetExecutionContext(expression);
             // No navigation initializer: the caller's factory does not build an entity, so there are no
             // navigation properties to initialize and nothing for the wrapper to do but add a delegate.
@@ -186,13 +230,14 @@ namespace Atis.Orm.Querying
         }
 
         /// <inheritdoc/>
-        public virtual Task<IDbReaderSession> OpenReaderAsync(Expression expression, Func<IDataReader, object> elementFactory, CancellationToken cancellationToken)
+        public virtual async Task<IDbReaderSession> OpenReaderAsync(Expression expression, Func<IDataReader, object> elementFactory, CancellationToken cancellationToken)
         {
             if (elementFactory is null)
                 throw new ArgumentNullException(nameof(elementFactory));
 
+            await this.RunInterceptorsAsync(expression, cancellationToken).ConfigureAwait(false);
             var executionContext = this.GetExecutionContext(expression);
-            return this.dbAdapter.OpenReaderAsync(executionContext.Sql, executionContext.DbParameters, elementFactory, cancellationToken);
+            return await this.dbAdapter.OpenReaderAsync(executionContext.Sql, executionContext.DbParameters, elementFactory, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -211,18 +256,54 @@ namespace Atis.Orm.Querying
             };
         }
 
-
-        protected virtual IExecutionContext GetExecutionContext(Expression expression)
+        /// <summary>
+        ///     Runs the interceptors, awaiting those that are asynchronous. Every execution path calls it before
+        ///     <see cref="GetExecutionContext"/>, so a refused query is never compiled or cached, and the
+        ///     interceptors see the same thing on a cache miss as on a hit. The synchronous paths wait for it.
+        /// </summary>
+        private async Task RunInterceptorsAsync(Expression expression, CancellationToken cancellationToken)
         {
-            // Before the cache lookup, so a refused query is never compiled or cached, and so the
-            // interceptors see the same thing on a miss as on a hit. Every execution path comes through here.
-            if (this.interceptors.Length > 0)
+            if (this.interceptors.Length == 0)
+                return;
+            var interception = new QueryExecutingContext(expression, this);
+            for (var i = 0; i < this.interceptors.Length; i++)
             {
-                var interception = new QueryExecutingContext(expression, this.serviceProvider);
-                for (var i = 0; i < this.interceptors.Length; i++)
+                if (this.interceptors[i] is IAsyncQueryExecutionInterceptor asyncInterceptor)
+                    await asyncInterceptor.QueryExecutingAsync(interception, cancellationToken).ConfigureAwait(false);
+                else
                     this.interceptors[i].QueryExecuting(interception);
             }
+        }
 
+        /// <summary>
+        ///     A copy of this executor that runs no interceptors. It serves the queries an interceptor makes of
+        ///     its own (<see cref="IQueryExecutingContext"/>), which must not be intercepted again. It shares the
+        ///     database adapter, so those queries run on the same connection and transaction. Override it in a
+        ///     derived executor to hand out a copy of the derived type.
+        /// </summary>
+        protected virtual QueryExecutor CreateUninterceptedExecutor()
+        {
+            return new QueryExecutor(this.dbAdapter, this.queryCacheProvider, this.queryCompiler, this.expressionVariableValuesExtractor, this.navigationInitializer, this.queryContext, null, this.reflectionService);
+        }
+
+        /// <summary>
+        ///     A query that executes without interception: <paramref name="expression"/> over the entity, or the
+        ///     whole table when it is <c>null</c>. The unintercepted executor is made the first time it is needed.
+        /// </summary>
+        internal IQueryable<TEntity> CreateUninterceptedQuery<TEntity>(Expression expression)
+        {
+            if (this.reflectionService is null)
+                throw new InvalidOperationException("This executor was created without a reflection service, so it cannot build queries for an interceptor.");
+            if (this.uninterceptedProvider is null)
+                this.uninterceptedProvider = new OrmQueryProvider(this.reflectionService, this.CreateUninterceptedExecutor());
+            return expression is null
+                ? new OrmQueryable<TEntity>(this.uninterceptedProvider)
+                : new OrmQueryable<TEntity>(this.uninterceptedProvider, expression);
+        }
+
+        /// <summary>Compiles (or finds) the query and binds its values; the interceptors have already run.</summary>
+        protected virtual IExecutionContext GetExecutionContext(Expression expression)
+        {
             ICompiledQuery compiledQuery = this.GetOrAddCompiledQuery(expression, out bool cacheHit);
             IReadOnlyDictionary<string, object> parameterValuesByIdentity = null;
             if (cacheHit)
@@ -233,8 +314,8 @@ namespace Atis.Orm.Querying
                 // CompiledQueryBase.ResolveValue, i.e. behaves as a literal frozen at the first compile.
                 parameterValuesByIdentity = this.expressionVariableValuesExtractor.ExtractVariableValuesByIdentity(expression);
             }
-            IExecutionContext queryExecutionParameter = compiledQuery.GetExecutionContext(parameterValuesByIdentity, useInitialValues: !cacheHit, queryContext: this.queryContext);
-            return queryExecutionParameter;
+            IExecutionContext executionContext = compiledQuery.GetExecutionContext(parameterValuesByIdentity, useInitialValues: !cacheHit, queryContext: this.queryContext);
+            return executionContext;
         }
 
         protected virtual ICompiledQuery GetOrAddCompiledQuery(Expression expression, out bool cacheHit)

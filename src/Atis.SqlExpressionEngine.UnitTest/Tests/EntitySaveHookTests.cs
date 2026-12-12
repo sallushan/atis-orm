@@ -12,9 +12,9 @@ using System.Threading.Tasks;
 namespace Atis.SqlExpressionEngine.UnitTest.Tests
 {
     /// <summary>
-    ///     The hooks around saving one entity: <see cref="IEntitySaveInterceptor"/> (created per context) and the
-    ///     <c>BeforeEntitySave</c> / <c>AfterEntitySave</c> events. Run against a real database, because what
-    ///     matters is what ends up in the table and what the entity holds afterwards.
+    ///     The hooks around saving one entity: <see cref="IEntitySaveInterceptor"/> (created per context). Run
+    ///     against a real database, because what matters is what ends up in the table and what the entity
+    ///     holds afterwards.
     /// </summary>
     [TestClass]
     public class EntitySaveHookTests
@@ -195,36 +195,47 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             Assert.IsTrue(Log.Any(x => x.StartsWith("after:Added")));
         }
 
-        [TestMethod]
-        public void The_events_on_the_context_run_after_the_registered_hooks()
+        /// <summary>
+        ///     The shape of a parent keeping a child table in step: writing another row from inside a hook, through
+        ///     the persister the context itself uses, so it runs in the same transaction.
+        /// </summary>
+        public class ChildWritingInterceptor : EntitySaveInterceptor
         {
-            using var db = new HookedDbContext();
-            db.BeforeEntitySave += (sender, e) => Note($"event-before:{((HookedItem)e.Entity).Name}:{e.RecordState}");
-            db.AfterEntitySave += (sender, e) => Note($"event-after:{e.Context.RowsAffected}");
+            private readonly IEntityPersister persister;
 
-            db.TransactionWithRollback(() =>
+            public ChildWritingInterceptor(IEntityPersister persister)
             {
-                db.SaveEntity(new HookedItem { Name = "evt", Net = 1m, RecordState = RecordState.Added });
-            });
+                this.persister = persister;
+            }
 
-            var events = Log.Where(x => x.StartsWith("event-")).ToArray();
-            CollectionAssert.AreEqual(new[] { "event-before:EVT:Added", "event-after:1" }, events,
-                "The interceptor has already upper-cased the name when the event handler looks at it.");
+            public override void BeforeSave(EntitySaveContext context)
+            {
+                if (context.Entity is HookedItem item && item.Name == "parent")
+                    this.persister.Insert(new HookedItem { Name = "child-of-parent", Net = 1m });
+            }
+        }
+
+        public class ChildWritingExtension : IServiceContextExtension
+        {
+            public void AddServices(IServiceCollection services)
+            {
+                new OrmServiceBuilder(services).AddEntitySaveInterceptor<ChildWritingInterceptor>();
+            }
+        }
+
+        private sealed class ChildWritingDbContext : OrmDbContext
+        {
+            protected override void OnConfiguring(DataContextConfiguration config)
+            {
+                base.OnConfiguring(config);
+                config.AddOrUpdateExtension(new ChildWritingExtension());
+            }
         }
 
         [TestMethod]
         public void A_hook_can_save_other_entities_in_the_same_transaction()
         {
-            using var db = new OrmDbContext();
-            db.BeforeEntitySave += (sender, e) =>
-            {
-                // The shape of a parent keeping a child table in step: saving from inside a hook raises the
-                // hooks for the child too, which this handler ignores by checking the name.
-                var item = (HookedItem)e.Entity;
-                if (item.Name == "parent")
-                    db.SaveEntity(new HookedItem { Name = "child-of-parent", Net = 1m, RecordState = RecordState.Added });
-            };
-
+            using var db = new ChildWritingDbContext();
             db.TransactionWithRollback(() =>
             {
                 db.SaveEntity(new HookedItem { Name = "parent", Net = 1m, RecordState = RecordState.Added });
@@ -245,6 +256,124 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 Assert.AreEqual("plain", item.Name);
             });
             Assert.AreEqual(0, Log.Count);
+        }
+
+        // ---- asynchronous hooks ------------------------------------------------------------------------
+
+        /// <summary>Does its work after a real await, so a save that does not wait for it would miss the change.</summary>
+        public class AsyncNormalisingInterceptor : AsyncEntitySaveInterceptor
+        {
+            public override async Task BeforeSaveAsync(EntitySaveContext context, System.Threading.CancellationToken cancellationToken)
+            {
+                if (context.Entity is HookedItem item && context.State != RecordState.Deleted)
+                {
+                    Note("async-before-start");
+                    await Task.Delay(30, cancellationToken).ConfigureAwait(false);
+                    item.Name = item.Name.ToUpperInvariant();
+                    Note("async-before-done");
+                }
+            }
+
+            public override async Task AfterSaveAsync(EntitySaveContext context, System.Threading.CancellationToken cancellationToken)
+            {
+                await Task.Delay(30, cancellationToken).ConfigureAwait(false);
+                Note($"async-after:{context.RowsAffected}");
+            }
+        }
+
+        public class SyncMarkerInterceptor : EntitySaveInterceptor
+        {
+            public override void BeforeSave(EntitySaveContext context) => Note("sync-before");
+        }
+
+        public class AsyncRefusingInterceptor : AsyncEntitySaveInterceptor
+        {
+            public override async Task BeforeSaveAsync(EntitySaveContext context, System.Threading.CancellationToken cancellationToken)
+            {
+                await Task.Yield();
+                if (context.Entity is HookedItem item && string.Equals(item.Name, "refuse-async", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Not allowed, asynchronously.");
+            }
+        }
+
+        public class AsyncHookExtension : IServiceContextExtension
+        {
+            public void AddServices(IServiceCollection services)
+            {
+                // Order matters: a synchronous hook in front of the asynchronous ones.
+                new OrmServiceBuilder(services)
+                    .AddEntitySaveInterceptor<SyncMarkerInterceptor>()
+                    .AddEntitySaveInterceptor<AsyncNormalisingInterceptor>()
+                    .AddEntitySaveInterceptor<AsyncRefusingInterceptor>();
+            }
+        }
+
+        private sealed class AsyncHookedDbContext : OrmDbContext
+        {
+            protected override void OnConfiguring(DataContextConfiguration config)
+            {
+                base.OnConfiguring(config);
+                config.AddOrUpdateExtension(new AsyncHookExtension());
+            }
+        }
+
+        [TestMethod]
+        public async Task An_asynchronous_hook_is_awaited_and_its_change_is_what_gets_written()
+        {
+            using var db = new AsyncHookedDbContext();
+            await db.TransactionWithRollbackAsync(async () =>
+            {
+                var item = new HookedItem { Name = "slow hook", Net = 1m, RecordState = RecordState.Added };
+                await db.SaveEntityAsync(item);
+
+                Assert.AreEqual("SLOW HOOK", item.Name);
+                var written = (await db.GetRequiredEntityAsync<HookedItem>(item.Id)).Name;
+                Assert.AreEqual("SLOW HOOK", written, "The save must wait for the hook before it reads the values.");
+            });
+
+            // Registration order is kept across sync and async hooks, and after-save runs once the write is done.
+            CollectionAssert.AreEqual(
+                new[] { "sync-before", "async-before-start", "async-before-done", "async-after:1" },
+                Log.ToArray());
+        }
+
+        [TestMethod]
+        public async Task An_asynchronous_hook_that_throws_stops_an_asynchronous_save()
+        {
+            using var db = new AsyncHookedDbContext();
+            await db.TransactionWithRollbackAsync(async () =>
+            {
+                var ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                    () => db.SaveEntityAsync(new HookedItem { Name = "refuse-async", Net = 1m, RecordState = RecordState.Added }));
+                Assert.AreEqual("Not allowed, asynchronously.", ex.Message);
+                Assert.AreEqual(0, CountRows(db, "REFUSE-ASYNC"), "Nothing may have been written.");
+            });
+        }
+
+        [TestMethod]
+        public void An_asynchronous_hook_also_works_in_a_synchronous_save()
+        {
+            using var db = new AsyncHookedDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                var item = new HookedItem { Name = "sync save", Net = 1m, RecordState = RecordState.Added };
+                db.SaveEntity(item);
+
+                Assert.AreEqual("SYNC SAVE", item.Name, "The synchronous form waits for the asynchronous work.");
+            });
+            Assert.IsTrue(Log.Contains("async-after:1"));
+        }
+
+        [TestMethod]
+        public async Task A_synchronous_hook_keeps_working_in_an_asynchronous_save()
+        {
+            using var db = new HookedDbContext();   // only the synchronous interceptors
+            await db.TransactionWithRollbackAsync(async () =>
+            {
+                var item = new HookedItem { Name = "still sync", Net = 1m, RecordState = RecordState.Added };
+                await db.SaveEntityAsync(item);
+                Assert.AreEqual("STILL SYNC", item.Name);
+            });
         }
     }
 }

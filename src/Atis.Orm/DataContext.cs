@@ -329,23 +329,23 @@ namespace Atis.Orm
         {
             var state = GetRecordState(entity);
             if (state != RecordState.Unchanged)
-                this.RaiseBeforeEntitySave(entity, state);
+                await this.RaiseBeforeEntitySaveAsync(entity, state, cancellationToken).ConfigureAwait(false);
             switch (state)
             {
                 case RecordState.Unchanged:
                     return 0;
                 case RecordState.Added:
-                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
+                    return await this.VerifyAndRaiseAfterEntitySaveAsync(entity, state, 
                         await this.EntityPersister.InsertAsync(entity, cancellationToken).ConfigureAwait(false),
-                        "inserted");
+                        "inserted", cancellationToken).ConfigureAwait(false);
                 case RecordState.Updated:
-                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
+                    return await this.VerifyAndRaiseAfterEntitySaveAsync(entity, state, 
                         await this.EntityPersister.UpdateAsync(entity, optimisticConcurrency: true, cancellationToken).ConfigureAwait(false),
-                        "updated");
+                        "updated", cancellationToken).ConfigureAwait(false);
                 case RecordState.Deleted:
-                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
+                    return await this.VerifyAndRaiseAfterEntitySaveAsync(entity, state, 
                         await this.EntityPersister.DeleteAsync(entity, optimisticConcurrency: true, cancellationToken).ConfigureAwait(false),
-                        "deleted");
+                        "deleted", cancellationToken).ConfigureAwait(false);
                 default:
                     throw new InvalidOperationException($"'{state}' is not a record state {nameof(SaveEntityAsync)} knows how to act on.");
             }
@@ -419,26 +419,26 @@ namespace Atis.Orm
         {
             var state = GetRecordState(entity);
             if (state != RecordState.Unchanged)
-                this.RaiseBeforeEntitySave(entity, state);
+                await this.RaiseBeforeEntitySaveAsync(entity, state, cancellationToken).ConfigureAwait(false);
             switch (state)
             {
                 case RecordState.Unchanged:
                     return 0;
                 case RecordState.Added:
-                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
+                    return await this.VerifyAndRaiseAfterEntitySaveAsync(entity, state, 
                         await this.EntityPersister.InsertAsync(entity, CreateStreamedWrite(onProgress, streams, chunkSizeBytes), cancellationToken)
                                   .ConfigureAwait(false),
-                        "inserted");
+                        "inserted", cancellationToken).ConfigureAwait(false);
                 case RecordState.Updated:
-                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
+                    return await this.VerifyAndRaiseAfterEntitySaveAsync(entity, state, 
                         await this.EntityPersister.UpdateAsync(
                                       entity, optimisticConcurrency: true, CreateStreamedWrite(onProgress, streams, chunkSizeBytes), cancellationToken)
                                   .ConfigureAwait(false),
-                        "updated");
+                        "updated", cancellationToken).ConfigureAwait(false);
                 case RecordState.Deleted:
-                    return this.VerifyAndRaiseAfterEntitySave(entity, state, 
+                    return await this.VerifyAndRaiseAfterEntitySaveAsync(entity, state, 
                         await this.EntityPersister.DeleteAsync(entity, optimisticConcurrency: true, cancellationToken).ConfigureAwait(false),
-                        "deleted");
+                        "deleted", cancellationToken).ConfigureAwait(false);
                 default:
                     throw new InvalidOperationException($"'{state}' is not a record state {nameof(SaveWithProgressAsync)} knows how to act on.");
             }
@@ -713,30 +713,15 @@ namespace Atis.Orm
             }
         }
 
-        /// <summary>
-        ///     Raised just before <see cref="SaveEntity{T}(T)"/> (or one of its progress forms) writes an entity,
-        ///     after the registered <see cref="IEntitySaveInterceptor"/>s have run. The entity can still be
-        ///     changed. See <see cref="IEntitySaveInterceptor"/> for what a handler may do.
-        /// </summary>
-        public event EventHandler<EntitySaveEventArgs> BeforeEntitySave;
-
-        /// <summary>
-        ///     Raised after an entity was written and the write verified, after the registered
-        ///     <see cref="IEntitySaveInterceptor"/>s have run. The entity carries its read-back values.
-        /// </summary>
-        public event EventHandler<EntitySaveEventArgs> AfterEntitySave;
-
         private void RaiseBeforeEntitySave<T>(T entity, RecordState state)
         {
             var interceptors = this.EntitySaveInterceptors;
-            var handler = this.BeforeEntitySave;
-            if (interceptors.Length == 0 && handler is null)
+            if (interceptors.Length == 0)
                 return;
 
             var context = new EntitySaveContext(entity, typeof(T), state, rowsAffected: 0);
             for (var i = 0; i < interceptors.Length; i++)
                 interceptors[i].BeforeSave(context);
-            handler?.Invoke(this, new EntitySaveEventArgs(context));
         }
 
         private int VerifyAndRaiseAfterEntitySave<T>(T entity, RecordState state, int rowsAffected, string operationPastTense)
@@ -745,13 +730,49 @@ namespace Atis.Orm
             var verified = Verify<T>(rowsAffected, operationPastTense);
 
             var interceptors = this.EntitySaveInterceptors;
-            var handler = this.AfterEntitySave;
-            if (interceptors.Length > 0 || handler != null)
+            if (interceptors.Length > 0)
             {
                 var context = new EntitySaveContext(entity, typeof(T), state, verified);
                 for (var i = 0; i < interceptors.Length; i++)
                     interceptors[i].AfterSave(context);
-                handler?.Invoke(this, new EntitySaveEventArgs(context));
+            }
+            return verified;
+        }
+
+        // The async twins: an interceptor that is an IAsyncEntitySaveInterceptor is awaited, any other one
+        // runs its synchronous method, and registration order is kept either way.
+        private async Task RaiseBeforeEntitySaveAsync<T>(T entity, RecordState state, CancellationToken cancellationToken)
+        {
+            var interceptors = this.EntitySaveInterceptors;
+            if (interceptors.Length == 0)
+                return;
+
+            var context = new EntitySaveContext(entity, typeof(T), state, rowsAffected: 0);
+            for (var i = 0; i < interceptors.Length; i++)
+            {
+                if (interceptors[i] is IAsyncEntitySaveInterceptor asyncInterceptor)
+                    await asyncInterceptor.BeforeSaveAsync(context, cancellationToken).ConfigureAwait(false);
+                else
+                    interceptors[i].BeforeSave(context);
+            }
+        }
+
+        private async Task<int> VerifyAndRaiseAfterEntitySaveAsync<T>(T entity, RecordState state, int rowsAffected, string operationPastTense, CancellationToken cancellationToken)
+        {
+            // A write that failed verification is not a save, so no after-save hook sees it.
+            var verified = Verify<T>(rowsAffected, operationPastTense);
+
+            var interceptors = this.EntitySaveInterceptors;
+            if (interceptors.Length > 0)
+            {
+                var context = new EntitySaveContext(entity, typeof(T), state, verified);
+                for (var i = 0; i < interceptors.Length; i++)
+                {
+                    if (interceptors[i] is IAsyncEntitySaveInterceptor asyncInterceptor)
+                        await asyncInterceptor.AfterSaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    else
+                        interceptors[i].AfterSave(context);
+                }
             }
             return verified;
         }

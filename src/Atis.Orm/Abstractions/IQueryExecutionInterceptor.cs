@@ -13,18 +13,18 @@ namespace Atis.Orm.Abstractions
     ///         <strong>It runs on every execution, on a cache hit as well as a miss</strong> -- that is
     ///         the point of it, and what separates it from an expression preprocessor, which only runs
     ///         when a query is compiled. Because of that, an implementation must be cheap on the common path:
-    ///         look at <see cref="QueryExecutingContext.Operation"/> and
-    ///         <see cref="QueryExecutingContext.EntityType"/> first and return at once for everything the
+    ///         look at <see cref="IQueryExecutingContext.Operation"/> and
+    ///         <see cref="IQueryExecutingContext.EntityType"/> first and return at once for everything the
     ///         guard does not care about.
     ///     </para>
     ///     <para>
     ///         It <em>may run queries of its own</em>, through the context it was created for, and they run
     ///         inside the caller's transaction. For an update or delete,
-    ///         <see cref="QueryExecutingContext.GetAffectedRows{TEntity}"/> hands over the rows the operation
-    ///         would touch as a query to add conditions to. A check query is a select and passes through the
-    ///         interceptors too, so a guard that only acts on updates and deletes never meets itself. In an
-    ///         asynchronous execution such a check blocks the thread while it runs; there is no asynchronous
-    ///         form of this hook yet.
+    ///         <see cref="IQueryExecutingContext.AffectedRows{TEntity}"/> hands over the rows the operation
+    ///         would touch as a query to add conditions to, and <see cref="IQueryExecutingContext.Query{TEntity}"/>
+    ///         starts a query over any other table. Those queries <strong>do not pass through the interceptors</strong>,
+    ///         so a guard never meets itself. In an asynchronous execution such a check blocks the thread while it
+    ///         runs, unless the interceptor implements <see cref="IAsyncQueryExecutionInterceptor"/>, which is awaited instead.
     ///     </para>
     ///     <para>
     ///         It runs before the compiled-query cache is consulted. A query that is refused is therefore
@@ -57,6 +57,6 @@ namespace Atis.Orm.Abstractions
         ///     update and delete.
         /// </summary>
         /// <param name="context">The expression, its kind of operation and, for a write, its target.</param>
-        void QueryExecuting(QueryExecutingContext context);
+        void QueryExecuting(IQueryExecutingContext context);
     }
 }

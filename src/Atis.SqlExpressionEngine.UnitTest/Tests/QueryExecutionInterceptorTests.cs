@@ -36,7 +36,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         /// <summary>A realistic validator: refuse a query that has no Where at all.</summary>
         public class RequireWhereInterceptor : IQueryExecutionInterceptor
         {
-            public void QueryExecuting(QueryExecutingContext context)
+            public void QueryExecuting(IQueryExecutingContext context)
             {
                 lock (Seen) Seen.Add("where-check");
                 var finder = new WhereFinder();
@@ -60,7 +60,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
         public class SecondInterceptor : IQueryExecutionInterceptor
         {
-            public void QueryExecuting(QueryExecutingContext context)
+            public void QueryExecuting(IQueryExecutingContext context)
             {
                 lock (Seen) Seen.Add("second");
             }
@@ -188,7 +188,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         /// <summary>Notes what kind of operation each query is, and which members an update sets.</summary>
         public class RecordingInterceptor : IQueryExecutionInterceptor
         {
-            public void QueryExecuting(QueryExecutingContext context)
+            public void QueryExecuting(IQueryExecutingContext context)
             {
                 lock (Operations)
                     Operations.Add($"{context.Operation}:{context.EntityType?.Name}");
@@ -206,7 +206,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         /// </summary>
         public class FrozenRowGuard : IQueryExecutionInterceptor
         {
-            public void QueryExecuting(QueryExecutingContext context)
+            public void QueryExecuting(IQueryExecutingContext context)
             {
                 if (context.Operation != QueryOperation.Update && context.Operation != QueryOperation.Delete)
                     return;
@@ -214,7 +214,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                     return;
 
                 // Count rather than Any: a bare Any() at the top of a query is not translated yet.
-                var frozen = context.GetAffectedRows<InterceptedItem>().Where(x => x.Name.StartsWith("frozen")).Count();
+                var frozen = context.AffectedRows<InterceptedItem>().Where(x => x.Name.StartsWith("frozen")).Count();
                 if (frozen > 0)
                     throw new InvalidOperationException("A frozen item cannot be changed.");
             }
@@ -258,7 +258,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 db.CreateQuery<InterceptedItem>().Delete(x => x.Name == "plain-2");
             });
 
-            // The guard's own check queries are selects too, so they show up between the writes.
+            // The guard's own check queries are not intercepted, so the only select seen is the ToList above.
+            Assert.AreEqual(1, Operations.Count(x => x.StartsWith("Select")));
             var writes = Operations.Where(x => !x.StartsWith("Select")).ToArray();
             CollectionAssert.AreEqual(
                 new[] { "Insert:InterceptedItem", "Update:InterceptedItem", "Delete:InterceptedItem" },
@@ -318,14 +319,246 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             });
         }
 
+        private static readonly List<string> Probed = new List<string>();
+
+        /// <summary>Asks a select's context for what only a write has, and for a query over another table.</summary>
+        public class ProbingInterceptor : IQueryExecutionInterceptor
+        {
+            public void QueryExecuting(IQueryExecutingContext context)
+            {
+                if (context.Operation != QueryOperation.Select)
+                    return;
+                lock (Probed)
+                {
+                    Probed.Add(Throws(() => context.AffectedRows<InterceptedItem>()) ? "rows:refused" : "rows:allowed");
+                    Probed.Add(Throws(() => context.GetUpdateBindings()) ? "bindings:refused" : "bindings:allowed");
+                }
+            }
+
+            private static bool Throws(Action action)
+            {
+                try { action(); return false; }
+                catch (InvalidOperationException) { return true; }
+            }
+        }
+
+        private sealed class ProbedDbContext : OrmDbContext
+        {
+            protected override void OnConfiguring(DataContextConfiguration config)
+            {
+                base.OnConfiguring(config);
+                config.AddOrUpdateExtension(new ProbeExtension());
+            }
+        }
+
+        public class ProbeExtension : IServiceContextExtension
+        {
+            public void AddServices(IServiceCollection services)
+            {
+                new OrmServiceBuilder(services).AddQueryExecutionInterceptor<ProbingInterceptor>();
+            }
+        }
+
         [TestMethod]
         public void Affected_rows_are_only_available_for_an_update_or_a_delete()
         {
-            var select = Expression.Constant(1);
-            var context = new QueryExecutingContext(select, null);
-            Assert.AreEqual(QueryOperation.Select, context.Operation);
-            Assert.ThrowsException<InvalidOperationException>(() => context.GetAffectedRows<InterceptedItem>());
-            Assert.ThrowsException<InvalidOperationException>(() => context.GetUpdateBindings());
+            lock (Probed) Probed.Clear();
+            using var db = new ProbedDbContext();
+            db.TransactionWithRollback(() => db.CreateQuery<InterceptedItem>().Where(x => x.Name == "none").ToList());
+
+            CollectionAssert.AreEqual(new[] { "rows:refused", "bindings:refused" }, Probed.ToArray());
+        }
+
+        [TestMethod]
+        public void The_queries_an_interceptor_makes_of_its_own_are_not_intercepted()
+        {
+            ClearGuardRecords();
+            using var db = new GuardedDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "open-5" });
+                // The guard runs a check query for this update; only the update itself is seen by the interceptors.
+                db.CreateQuery<InterceptedItem>().Update(x => new InterceptedItem { Name = "open-6" }, x => x.Name == "open-5");
+            });
+
+            CollectionAssert.AreEqual(new[] { "Insert:InterceptedItem", "Update:InterceptedItem" }, Operations.ToArray());
+        }
+
+        // ---- asynchronous interceptors ------------------------------------------------------------------
+
+        private static readonly List<string> AsyncLog = new List<string>();
+
+        private static void NoteAsync(string text)
+        {
+            lock (AsyncLog) AsyncLog.Add(text);
+        }
+
+        public class SyncFirstInterceptor : IQueryExecutionInterceptor
+        {
+            public void QueryExecuting(IQueryExecutingContext context) => NoteAsync("sync");
+        }
+
+        /// <summary>Works after a real await, so an execution that did not wait for it would run first.</summary>
+        public class SlowAsyncInterceptor : AsyncQueryExecutionInterceptor
+        {
+            public override async Task QueryExecutingAsync(IQueryExecutingContext context, System.Threading.CancellationToken cancellationToken)
+            {
+                NoteAsync("async-start");
+                await Task.Delay(30, cancellationToken).ConfigureAwait(false);
+                NoteAsync("async-end");
+            }
+        }
+
+        /// <summary>The frozen-row guard, written so it never blocks a thread.</summary>
+        public class AsyncFrozenRowGuard : AsyncQueryExecutionInterceptor
+        {
+            public override async Task QueryExecutingAsync(IQueryExecutingContext context, System.Threading.CancellationToken cancellationToken)
+            {
+                if (context.Operation != QueryOperation.Update && context.Operation != QueryOperation.Delete)
+                    return;
+                if (context.EntityType != typeof(InterceptedItem))
+                    return;
+
+                var frozen = await context.AffectedRows<InterceptedItem>()
+                                          .Where(x => x.Name.StartsWith("frozen"))
+                                          .AnyAsync(cancellationToken).ConfigureAwait(false);
+                if (frozen)
+                    throw new InvalidOperationException("A frozen item cannot be changed.");
+            }
+        }
+
+        public class OrderingExtension : IServiceContextExtension
+        {
+            public void AddServices(IServiceCollection services)
+            {
+                new OrmServiceBuilder(services)
+                    .AddQueryExecutionInterceptor<SyncFirstInterceptor>()
+                    .AddQueryExecutionInterceptor<SlowAsyncInterceptor>();
+            }
+        }
+
+        public class AsyncGuardExtension : IServiceContextExtension
+        {
+            public void AddServices(IServiceCollection services)
+            {
+                new OrmServiceBuilder(services).AddQueryExecutionInterceptor<AsyncFrozenRowGuard>();
+            }
+        }
+
+        private sealed class OrderingDbContext : OrmDbContext
+        {
+            protected override void OnConfiguring(DataContextConfiguration config)
+            {
+                base.OnConfiguring(config);
+                config.AddOrUpdateExtension(new OrderingExtension());
+            }
+        }
+
+        private sealed class AsyncGuardDbContext : OrmDbContext
+        {
+            protected override void OnConfiguring(DataContextConfiguration config)
+            {
+                base.OnConfiguring(config);
+                config.AddOrUpdateExtension(new AsyncGuardExtension());
+            }
+        }
+
+        private static string[] ExpectedOrder => new[] { "sync", "async-start", "async-end" };
+
+        [TestMethod]
+        public async Task An_asynchronous_interceptor_is_awaited_before_a_list_runs_and_order_is_kept()
+        {
+            lock (AsyncLog) AsyncLog.Clear();
+            using var db = new OrderingDbContext();
+            var id = -1;
+            var rows = await db.CreateQuery<InterceptedItem>().Where(x => x.Id == id).ToListAsync();
+
+            Assert.AreEqual(0, rows.Count);
+            CollectionAssert.AreEqual(ExpectedOrder, AsyncLog.ToArray());
+        }
+
+        [TestMethod]
+        public async Task An_asynchronous_interceptor_is_awaited_for_a_scalar_result()
+        {
+            lock (AsyncLog) AsyncLog.Clear();
+            using var db = new OrderingDbContext();
+            var id = -1;
+            var item = await db.CreateQuery<InterceptedItem>().Where(x => x.Id == id).FirstOrDefaultAsync();
+
+            Assert.IsNull(item);
+            CollectionAssert.AreEqual(ExpectedOrder, AsyncLog.ToArray());
+        }
+
+        [TestMethod]
+        public async Task An_asynchronous_interceptor_is_awaited_when_a_sequence_is_enumerated()
+        {
+            lock (AsyncLog) AsyncLog.Clear();
+            using var db = new OrderingDbContext();
+            var id = -1;
+            var sequence = (IAsyncEnumerable<InterceptedItem>)db.CreateQuery<InterceptedItem>().Where(x => x.Id == id);
+
+            Assert.AreEqual(0, AsyncLog.Count, "Nothing runs until the sequence is enumerated.");
+            await foreach (var _ in sequence) { }
+            CollectionAssert.AreEqual(ExpectedOrder, AsyncLog.ToArray());
+        }
+
+        [TestMethod]
+        public async Task An_asynchronous_interceptor_is_awaited_for_a_write_and_runs_every_time()
+        {
+            lock (AsyncLog) AsyncLog.Clear();
+            using var db = new OrderingDbContext();
+            await db.TransactionWithRollbackAsync(async () =>
+            {
+                var affected = await db.CreateQuery<InterceptedItem>().DeleteAsync(x => x.Id == -1);
+                Assert.AreEqual(0, affected);
+                await db.CreateQuery<InterceptedItem>().DeleteAsync(x => x.Id == -1);
+            });
+
+            CollectionAssert.AreEqual(ExpectedOrder.Concat(ExpectedOrder).ToArray(), AsyncLog.ToArray());
+        }
+
+        [TestMethod]
+        public void An_asynchronous_interceptor_also_runs_in_a_synchronous_execution()
+        {
+            lock (AsyncLog) AsyncLog.Clear();
+            using var db = new OrderingDbContext();
+            var id = -1;
+            db.CreateQuery<InterceptedItem>().Where(x => x.Id == id).ToList();
+
+            CollectionAssert.AreEqual(ExpectedOrder, AsyncLog.ToArray());
+        }
+
+        [TestMethod]
+        public async Task An_asynchronous_guard_refuses_a_bulk_update_without_blocking_and_the_refusal_surfaces_on_await()
+        {
+            using var db = new AsyncGuardDbContext();
+            await db.TransactionWithRollbackAsync(async () =>
+            {
+                await db.CreateQuery<InterceptedItem>().InsertAsync(() => new InterceptedItem { Name = "frozen-a1" });
+                await db.CreateQuery<InterceptedItem>().InsertAsync(() => new InterceptedItem { Name = "open-a1" });
+
+                var changed = await db.CreateQuery<InterceptedItem>().UpdateAsync(x => new InterceptedItem { Name = "open-a2" }, x => x.Name == "open-a1");
+                Assert.AreEqual(1, changed);
+
+                var pending = db.CreateQuery<InterceptedItem>().UpdateAsync(x => new InterceptedItem { Name = "everything" }, x => x.Name.EndsWith("-a1") || x.Name == "open-a2");
+                var ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => pending);
+                Assert.AreEqual("A frozen item cannot be changed.", ex.Message);
+
+                var stillThere = await db.CreateQuery<InterceptedItem>().Where(x => x.Name == "open-a2").ToListAsync();
+                Assert.AreEqual(1, stillThere.Count, "The refused update must not have run at all.");
+            });
+        }
+
+        [TestMethod]
+        public void An_asynchronous_guard_refuses_in_a_synchronous_execution_too()
+        {
+            using var db = new AsyncGuardDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "frozen-s1" });
+                Assert.ThrowsException<InvalidOperationException>(
+                    () => db.CreateQuery<InterceptedItem>().Delete(x => x.Name == "frozen-s1"));
+            });
         }
     }
 }

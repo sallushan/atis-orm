@@ -213,6 +213,28 @@ namespace Atis.Orm
         }
 
         /// <summary>
+        ///     Registers a save hook made by <paramref name="factory"/> once for each context (it is called with the
+        ///     context's own scope). For a hook that needs data of the context's configuration, as the
+        ///     <c>OnBeforeEntitySave</c> methods do.
+        /// </summary>
+        public OrmServiceBuilder AddEntitySaveInterceptor(Func<IServiceProvider, IEntitySaveInterceptor> factory)
+        {
+            if (factory is null)
+                throw new ArgumentNullException(nameof(factory));
+            this.TryAdd<IEntitySaveInterceptor>(factory);
+            return this;
+        }
+
+        /// <summary>The query hook twin of <see cref="AddEntitySaveInterceptor(Func{IServiceProvider, IEntitySaveInterceptor})"/>.</summary>
+        public OrmServiceBuilder AddQueryExecutionInterceptor(Func<IServiceProvider, IQueryExecutionInterceptor> factory)
+        {
+            if (factory is null)
+                throw new ArgumentNullException(nameof(factory));
+            this.TryAdd<IQueryExecutionInterceptor>(factory);
+            return this;
+        }
+
+        /// <summary>
         ///     Registers a hook that sees every query before it runs, on cache hits too, and can run
         ///     queries of its own to decide. See <see cref="IQueryExecutionInterceptor"/>.
         /// </summary>
