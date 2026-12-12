@@ -44,7 +44,7 @@ namespace Atis.Orm.Querying
 
         public virtual TResult Execute<TResult>(Expression expression)
         {
-            this.RunInterceptorsAsync(expression, CancellationToken.None).GetAwaiter().GetResult();
+            this.RunInterceptors(expression);
             IExecutionContext executionContext = this.GetExecutionContext(expression);
             if (executionContext.IsNonQuery)
             {
@@ -222,7 +222,7 @@ namespace Atis.Orm.Querying
             if (elementFactory is null)
                 throw new ArgumentNullException(nameof(elementFactory));
 
-            this.RunInterceptorsAsync(expression, CancellationToken.None).GetAwaiter().GetResult();
+            this.RunInterceptors(expression);
             var executionContext = this.GetExecutionContext(expression);
             // No navigation initializer: the caller's factory does not build an entity, so there are no
             // navigation properties to initialize and nothing for the wrapper to do but add a delegate.
@@ -257,9 +257,24 @@ namespace Atis.Orm.Querying
         }
 
         /// <summary>
-        ///     Runs the interceptors, awaiting those that are asynchronous. Every execution path calls it before
+        ///     The synchronous form of <see cref="RunInterceptorsAsync"/>, for synchronous executions: every interceptor runs
+        ///     its synchronous <see cref="IQueryExecutionInterceptor.QueryExecuting"/>, so nothing blocks on an asynchronous
+        ///     method (which could deadlock under a synchronization context).
+        /// </summary>
+        private void RunInterceptors(Expression expression)
+        {
+            if (this.interceptors.Length == 0)
+                return;
+            var interception = new QueryExecutingContext(expression, this);
+            for (var i = 0; i < this.interceptors.Length; i++)
+                this.interceptors[i].QueryExecuting(interception);
+        }
+
+        /// <summary>
+        ///     Runs the interceptors for an asynchronous execution, awaiting those that are asynchronous. Every path calls an interceptor step before
         ///     <see cref="GetExecutionContext"/>, so a refused query is never compiled or cached, and the
-        ///     interceptors see the same thing on a cache miss as on a hit. The synchronous paths wait for it.
+        ///     interceptors see the same thing on a cache miss as on a hit. An interceptor that is
+        ///     asynchronous is awaited, any other runs its synchronous method.
         /// </summary>
         private async Task RunInterceptorsAsync(Expression expression, CancellationToken cancellationToken)
         {

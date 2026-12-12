@@ -463,7 +463,51 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             }
         }
 
-        private static string[] ExpectedOrder => new[] { "sync", "async-start", "async-end" };
+        /// <summary>Implements both methods and says which one it was called through.</summary>
+        public class BothFormsInterceptor : IAsyncQueryExecutionInterceptor
+        {
+            public void QueryExecuting(IQueryExecutingContext context) => NoteAsync("sync-form");
+
+            public Task QueryExecutingAsync(IQueryExecutingContext context, System.Threading.CancellationToken cancellationToken)
+            {
+                NoteAsync("async-form");
+                return Task.CompletedTask;
+            }
+        }
+
+        private sealed class BothFormsDbContext : OrmDbContext
+        {
+            protected override void OnConfiguring(DataContextConfiguration config)
+            {
+                base.OnConfiguring(config);
+                config.AddOrUpdateExtension(new BothFormsExtension());
+            }
+        }
+
+        public class BothFormsExtension : IServiceContextExtension
+        {
+            public void AddServices(IServiceCollection services)
+            {
+                new OrmServiceBuilder(services).AddQueryExecutionInterceptor<BothFormsInterceptor>();
+            }
+        }
+
+        [TestMethod]
+        public async Task A_synchronous_execution_calls_the_synchronous_method_and_an_asynchronous_one_the_asynchronous_method()
+        {
+            using var db = new BothFormsDbContext();
+            var id = -1;
+
+            lock (AsyncLog) AsyncLog.Clear();
+            db.CreateQuery<InterceptedItem>().Where(x => x.Id == id).ToList();
+            CollectionAssert.AreEqual(new[] { "sync-form" }, AsyncLog.ToArray());
+
+            lock (AsyncLog) AsyncLog.Clear();
+            await db.CreateQuery<InterceptedItem>().Where(x => x.Id == id).ToListAsync();
+            CollectionAssert.AreEqual(new[] { "async-form" }, AsyncLog.ToArray());
+        }
+
+        private static string[] ExpectedOrder =>new[] { "sync", "async-start", "async-end" };
 
         [TestMethod]
         public async Task An_asynchronous_interceptor_is_awaited_before_a_list_runs_and_order_is_kept()
