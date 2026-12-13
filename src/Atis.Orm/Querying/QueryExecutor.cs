@@ -84,11 +84,85 @@ namespace Atis.Orm.Querying
                 // The child queries are read completely before the main query is opened, so no two readers are ever
                 // open at once, and each main row finds its collections ready when its object is constructed.
                 var childCollections = this.LoadChildCollections(childAware);
-                return this.dbAdapter.Execute<TResult>(childAware.Sql, childAware.DbParameters, this.WrapWithNavigationInitializer(dr => childAware.ChildAwareElementFactory(dr, childCollections)));
+                return this.ExecuteOne<TResult>(expression, childAware.Sql, childAware.DbParameters, this.WrapWithNavigationInitializer(dr => childAware.ChildAwareElementFactory(dr, childCollections)));
             }
             else
             {
-                return this.dbAdapter.Execute<TResult>(executionContext.Sql, executionContext.DbParameters, this.WrapWithNavigationInitializer(executionContext.ElementFactory));
+                return this.ExecuteOne<TResult>(expression, executionContext.Sql, executionContext.DbParameters, this.WrapWithNavigationInitializer(executionContext.ElementFactory));
+            }
+        }
+
+        private enum SingleMode { None, Single, SingleOrDefault }
+
+        /// <summary>
+        ///     Tells <c>Single</c> / <c>SingleOrDefault</c> (which must see every row the query returned, to
+        ///     reject a second one) apart from everything else (which takes the first row and stops).
+        ///     Only the outermost call counts; a <c>Single</c> nested in a sub query is the database's to enforce.
+        /// </summary>
+        private static SingleMode GetSingleMode(Expression expression)
+        {
+            if (expression is MethodCallExpression call && call.Method.DeclaringType == typeof(Queryable))
+            {
+                if (call.Method.Name == nameof(Queryable.Single))
+                    return SingleMode.Single;
+                if (call.Method.Name == nameof(Queryable.SingleOrDefault))
+                    return SingleMode.SingleOrDefault;
+            }
+            return SingleMode.None;
+        }
+
+        private TResult ExecuteOne<TResult>(Expression expression, string sql, IEnumerable<DbParameter> dbParameters, Func<IDataReader, object> elementFactory)
+        {
+            var mode = GetSingleMode(expression);
+            if (mode == SingleMode.None)
+                return this.dbAdapter.Execute<TResult>(sql, dbParameters, elementFactory);
+
+            // The query asks for TOP 2, so this reads at most two rows.
+            using (var rows = this.dbAdapter.ExecuteEnumerable<TResult>(sql, dbParameters, elementFactory).GetEnumerator())
+            {
+                if (!rows.MoveNext())
+                {
+                    if (mode == SingleMode.Single)
+                        throw new InvalidOperationException("Sequence contains no elements");
+                    return default;
+                }
+                var only = rows.Current;
+                if (rows.MoveNext())
+                    throw new InvalidOperationException("Sequence contains more than one element");
+                return only;
+            }
+        }
+
+        private async Task<T> ExecuteOneAsync<T>(SingleMode mode, IExecutionContext executionContext, CancellationToken cancellationToken)
+        {
+            IAsyncEnumerable<T> source;
+            if (executionContext is IChildAwareExecutionContext childAware)
+            {
+                var childCollections = await this.LoadChildCollectionsAsync(childAware, cancellationToken).ConfigureAwait(false);
+                source = this.dbAdapter.ExecuteEnumerableAsync<T>(childAware.Sql, childAware.DbParameters, this.WrapWithNavigationInitializer(dr => childAware.ChildAwareElementFactory(dr, childCollections)));
+            }
+            else
+            {
+                source = this.dbAdapter.ExecuteEnumerableAsync<T>(executionContext.Sql, executionContext.DbParameters, this.WrapWithNavigationInitializer(executionContext.ElementFactory));
+            }
+
+            var rows = source.GetAsyncEnumerator(cancellationToken);
+            try
+            {
+                if (!await rows.MoveNextAsync().ConfigureAwait(false))
+                {
+                    if (mode == SingleMode.Single)
+                        throw new InvalidOperationException("Sequence contains no elements");
+                    return default;
+                }
+                var only = rows.Current;
+                if (await rows.MoveNextAsync().ConfigureAwait(false))
+                    throw new InvalidOperationException("Sequence contains more than one element");
+                return only;
+            }
+            finally
+            {
+                await rows.DisposeAsync().ConfigureAwait(false);
             }
         }
 
@@ -119,10 +193,13 @@ namespace Atis.Orm.Querying
         private async Task<T> ExecuteTaskAsync<T>(Expression expression, CancellationToken cancellationToken)
         {
             await this.RunInterceptorsAsync(expression, cancellationToken).ConfigureAwait(false);
+            var singleMode = GetSingleMode(expression);
             var observation = this.BeginObservation(expression, QueryExecutionStyle.Single);
             if (observation is null)
             {
                 var plainContext = this.GetExecutionContext(expression);
+                if (singleMode != SingleMode.None && !plainContext.IsNonQuery)
+                    return await this.ExecuteOneAsync<T>(singleMode, plainContext, cancellationToken).ConfigureAwait(false);
                 return await this.ExecuteAsyncCore<Task<T>>(plainContext, cancellationToken).ConfigureAwait(false);
             }
 
@@ -130,7 +207,9 @@ namespace Atis.Orm.Querying
             {
                 var executionContext = this.GetExecutionContext(expression, observation);
                 observation.DatabaseStarting();
-                var result = await this.ExecuteAsyncCore<Task<T>>(executionContext, cancellationToken).ConfigureAwait(false);
+                var result = singleMode != SingleMode.None && !executionContext.IsNonQuery
+                    ? await this.ExecuteOneAsync<T>(singleMode, executionContext, cancellationToken).ConfigureAwait(false)
+                    : await this.ExecuteAsyncCore<Task<T>>(executionContext, cancellationToken).ConfigureAwait(false);
                 observation.Completed(result);
                 return result;
             }

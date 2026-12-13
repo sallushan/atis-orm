@@ -65,6 +65,7 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                 new TakeAfterSkipQueryMethodExpressionConverterFactory(),
                 new TakeQueryMethodExpressionConverterFactory(),
                 new FirstOrDefaultQueryMethodExpressionConverterFactory(),
+                new SingleQueryMethodExpressionConverterFactory(),
                 new OrderByQueryMethodExpressionConverterFactory(),
                 new JoinQueryMethodExpressionConverterFactory(),
                 new StandardJoinQueryMethodExpressionConverterFactory(),

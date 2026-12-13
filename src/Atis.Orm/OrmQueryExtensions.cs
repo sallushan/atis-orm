@@ -251,6 +251,45 @@ namespace Atis.Orm
         }
 
         /// <summary>
+        ///     The asynchronous <see cref="Queryable.Single{TSource}(IQueryable{TSource})"/>: the one row the
+        ///     query matches. Throws <see cref="InvalidOperationException"/> when it matches none or more than one.
+        /// </summary>
+        /// <remarks>
+        ///     The call is appended to the expression tree so the statement is limited to <c>TOP 2</c>:
+        ///     two rows are enough to tell "one" from "more than one".
+        /// </remarks>
+        public static Task<T> SingleAsync<T>(
+            this IQueryable<T> query,
+            CancellationToken cancellationToken = default)
+        {
+            if (query is null)
+                throw new ArgumentNullException(nameof(query));
+
+            var singleMethod = new Func<IQueryable<T>, T>(Queryable.Single).Method;
+            var call = Expression.Call(null, singleMethod, query.Expression);
+
+            return query.Provider.RequireAsync().ExecuteAsync<Task<T>>(call, cancellationToken);
+        }
+
+        /// <summary>
+        ///     The asynchronous <see cref="Queryable.SingleOrDefault{TSource}(IQueryable{TSource})"/>: the one
+        ///     row the query matches, or <c>default</c> when it matches none. Throws
+        ///     <see cref="InvalidOperationException"/> when it matches more than one.
+        /// </summary>
+        public static Task<T> SingleOrDefaultAsync<T>(
+            this IQueryable<T> query,
+            CancellationToken cancellationToken = default)
+        {
+            if (query is null)
+                throw new ArgumentNullException(nameof(query));
+
+            var singleOrDefaultMethod = new Func<IQueryable<T>, T>(Queryable.SingleOrDefault).Method;
+            var call = Expression.Call(null, singleOrDefaultMethod, query.Expression);
+
+            return query.Provider.RequireAsync().ExecuteAsync<Task<T>>(call, cancellationToken);
+        }
+
+        /// <summary>
         ///     The asynchronous <see cref="Queryable.Any{TSource}(IQueryable{TSource})"/>: whether the query
         ///     matches at least one row. The database answers it (<c>EXISTS</c>); no row is brought back.
         /// </summary>
