@@ -60,7 +60,7 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             var predicate = convertedChildren[this.WherePredicateArgumentIndex];
             this.sourceQuery.ApplyWhere(predicate, useOrOperator: false);
 
-            var derivedTable = this.SqlFactory.ConvertSelectQueryToDataManipulationDerivedTable(this.sourceQuery);
+            var derivedTable = DataManipulationTargetOpener.Open(this.SqlFactory.ConvertSelectQueryToDataManipulationDerivedTable(this.sourceQuery), dataSourceToUpdate, this.SqlFactory);
 
             return this.CreateDmSqlExpression(derivedTable, dataSourceToUpdate, convertedChildren.Skip(1).ToArray());
         }
