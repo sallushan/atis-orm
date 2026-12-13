@@ -26,6 +26,7 @@ namespace Atis.Orm.Preprocessing
             var navigateToManyPreprocessor = new NavigateToManyPreprocessor(model);
             var navigateToOnePreprocessor = new NavigateToOnePreprocessor(model);
             var queryVariablePreprocessor = new QueryVariableReplacementPreprocessor();
+            var queryRootNormalizationPreprocessor = new QueryRootNormalizationPreprocessor();
             var calculatedPropertyReplacementPreprocessor = new OrmCalculatedPropertyPreprocessor(model);
             var specificationPreprocessor = new SpecificationCallRewriterPreprocessor(reflectionService, expressionEvaluator);
             var convertPreprocessor = new ConvertExpressionReplacementPreprocessor();
@@ -39,7 +40,8 @@ namespace Atis.Orm.Preprocessing
 
             this.ExpressionPreprocessors.AddRange(new IExpressionPreprocessor[]
             {
-                queryVariablePreprocessor, 
+                queryVariablePreprocessor,
+                queryRootNormalizationPreprocessor,
                 expressionMacroPreprocessor,
                 methodInterfaceTypeReplacementPreprocessor, 
                 navigateToManyPreprocessor, 

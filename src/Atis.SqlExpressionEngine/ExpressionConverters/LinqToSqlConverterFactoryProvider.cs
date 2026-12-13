@@ -33,7 +33,6 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             {
                 new QueryRootExpressionConverterFactory(),
                 new SchemaExpressionConverterFactory(),
-                new TableExpressionConverterFactory(),
                 new NullableValueExpressionConverterFactory(),
                 new NegateExpressionConverterFactory(),
                 new NotExpressionConverterFactory(),
@@ -76,7 +75,6 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                 new PagingQueryMethodExpressionConverterFactory(),
                 new UnionQueryMethodExpressionConverterFactory(),
                 new RecursiveUnionQueryMethodExpressionConverterFactory(),
-                new DataSetQueryMethodExpressionConverterFactory(),
                 new ConstantExpressionConverterFactory(),
                 new SelectManyQueryMethodExpressionConverterFactory(),
                 new DefaultIfEmptyExpressionConverterFactory(),

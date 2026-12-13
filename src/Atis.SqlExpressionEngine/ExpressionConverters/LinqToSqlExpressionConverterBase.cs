@@ -277,10 +277,10 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
 
         private string GetStringRepresentation()
         {
-            if (this is DataSetQueryMethodExpressionConverter)
+            if (this.Expression is QueryRootExpression)
             {
                 var type = this.Expression.Type.GetGenericArguments().FirstOrDefault();
-                return $"DataSet<{type?.Name ?? "Unknown"}>";
+                return $"QueryRoot<{type?.Name ?? "Unknown"}>";
             }
             else if (this.Expression is MethodCallExpression methodCall)
                 return methodCall.Method.Name;
