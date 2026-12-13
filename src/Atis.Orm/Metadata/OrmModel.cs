@@ -42,6 +42,7 @@ namespace Atis.Orm.Metadata
             this.entityMetadataBuilder = entityMetadataBuilder ?? throw new ArgumentNullException(nameof(entityMetadataBuilder));
             this.contextualAnnotationReader = contextualAnnotationReader ?? new ContextualMemberAnnotationReader();
             this.sqlFunctionAnnotationReader = sqlFunctionAnnotationReader ?? new SqlFunctionAnnotationReader();
+            this.filterResolver = new Lazy<Atis.Orm.Filters.QueryFilterResolver>(() => new Atis.Orm.Filters.QueryFilterResolver(this));
         }
 
         // Written only while the model is being built (one thread, under the initialization lock), read afterwards.
@@ -61,6 +62,36 @@ namespace Atis.Orm.Metadata
 
         /// <inheritdoc />
         public IReadOnlyList<Atis.Orm.Filters.QueryFilterDefinition> QueryFilters => this.queryFilters;
+
+        // Built on first use, once, after the model is built (it checks every registered filter). If a filter is
+        // refused, the same error is raised on every use.
+        private readonly Lazy<Atis.Orm.Filters.QueryFilterResolver> filterResolver;
+
+        private Atis.Orm.Filters.QueryFilterResolver FilterResolver => this.filterResolver.Value;
+
+        /// <inheritdoc />
+        public bool HasFilters => this.queryFilters.Length > 0;
+
+        /// <inheritdoc />
+        public bool TryGetFilter(Type entityType, out System.Linq.Expressions.LambdaExpression filter)
+        {
+            if (this.queryFilters.Length == 0)
+            {
+                filter = null;
+                return false;
+            }
+            return this.FilterResolver.TryGetFilter(entityType, out filter);
+        }
+
+        /// <summary>
+        ///     Checks the registered filters now rather than at the first query, so a filter that would freeze a value
+        ///     stops the application at startup. Called by <see cref="OrmModelSource"/> once the model is built.
+        /// </summary>
+        public void ValidateQueryFilters()
+        {
+            if (this.queryFilters.Length > 0)
+                _ = this.FilterResolver;
+        }
 
         /// <inheritdoc />
         public void AddSqlFunction(SqlFunctionMetadata metadata)

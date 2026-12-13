@@ -119,7 +119,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var expressionEvaluator = new ExpressionEvaluator();
             var reflectionService = new ReflectionService();
-            var preprocessor = new OrmExpressionPreprocessorProvider(model, reflectionService, expressionEvaluator, plugins: null);
+            var preprocessor = new OrmExpressionPreprocessorProvider(new Services.TestOrmModel(model), reflectionService, expressionEvaluator, plugins: null);
             expression = preprocessor.Preprocess(expression);
             return expression;
         }

@@ -16,7 +16,7 @@ namespace Atis.Orm.Preprocessing
         private readonly int maxIterations;
         protected List<IExpressionPreprocessor> ExpressionPreprocessors { get; } = new List<IExpressionPreprocessor>();
 
-        public OrmExpressionPreprocessorProvider(IModel model, IReflectionService reflectionService, IExpressionEvaluator expressionEvaluator, IEnumerable<IExpressionPreprocessor> plugins, int maxIterations = 50, IContextualMemberProvider contextualMemberProvider = null) 
+        public OrmExpressionPreprocessorProvider(Atis.Orm.Abstractions.IOrmModel model, IReflectionService reflectionService, IExpressionEvaluator expressionEvaluator, IEnumerable<IExpressionPreprocessor> plugins, int maxIterations = 50) 
         {
             this.maxIterations = maxIterations;
 
@@ -35,8 +35,9 @@ namespace Atis.Orm.Preprocessing
             var methodInterfaceTypeReplacementPreprocessor = new QueryMethodGenericTypeReplacementPreprocessor(reflectionService);
             var navigationEqualityPreprocessor = new NavigationNullEqualityPreprocessor(model, reflectionService);
             var whereBuilderRewriterPreprocessor = new WhereBuilderRewriterPreprocessor();
-            var contextualValuePreprocessor = new ContextualValueRewriterPreprocessor(contextualMemberProvider ?? new NoContextualMembers());
+            var contextualValuePreprocessor = new ContextualValueRewriterPreprocessor(model);
             var expressionMacroPreprocessor = new ExpressionMacroPreprocessor();
+            var queryFilterPreprocessor = new QueryFilterPreprocessor(model);
 
             this.ExpressionPreprocessors.AddRange(new IExpressionPreprocessor[]
             {
@@ -53,7 +54,9 @@ namespace Atis.Orm.Preprocessing
                 inValuesReplacementPreprocessor,
                 navigationEqualityPreprocessor,
                 whereBuilderRewriterPreprocessor,
-                contextualValuePreprocessor
+                contextualValuePreprocessor,
+                // Last: it has to see the tables the navigation preprocessors above create, which only exist after their pass.
+                queryFilterPreprocessor
             });
         }
 

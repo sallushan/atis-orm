@@ -67,7 +67,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var converterServiceProvider = new ExpressionConverterDependencyProviderByCollection(serviceCollection);
             var factoryProvider = new LinqToSqlConverterFactoryProvider(reflectionService, expressionEvaluator, new VariableIdentityProvider(), userProvidedFactories: [new SqlFunctionConverterFactory()]);
             var treeConverter = new LinqToSqlExpressionTreeConverter(converterServiceProvider, factoryProvider);
-            var preprocessor = new OrmExpressionPreprocessorProvider(model, reflectionService, expressionEvaluator, plugins: []);
+            var preprocessor = new OrmExpressionPreprocessorProvider(new Services.TestOrmModel(model), reflectionService, expressionEvaluator, plugins: []);
             var linqToSqlConverter = new LinqToSqlConverter(treeConverter, new SqlExpressionPostprocessorProvider(postprocessors: []));
             var dbParameterFactory = new SqlDbParameterFactory(new SqlDbParameterNameGenerator());
             var queryTranslator = new QueryTranslator(preprocessor, linqToSqlConverter, new SqlServerSqlExpressionTranslator(), ormLogger);

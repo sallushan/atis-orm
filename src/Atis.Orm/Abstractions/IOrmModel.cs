@@ -21,7 +21,7 @@ namespace Atis.Orm.Abstractions
     ///         expression engine.
     ///     </para>
     /// </summary>
-    public interface IOrmModel : IModel, IContextualMemberProvider, ISqlFunctionMetadataProvider
+    public interface IOrmModel : IModel, IContextualMemberProvider, ISqlFunctionMetadataProvider, Atis.Orm.Filters.IQueryFilterProvider
     {
         void Add(EntityMetadata metadata);
 
