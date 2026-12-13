@@ -92,29 +92,31 @@ namespace Atis.Orm.Querying
             }
         }
 
-        private enum SingleMode { None, Single, SingleOrDefault }
+        private enum RowRule { None, First, Single, SingleOrDefault }
 
         /// <summary>
         ///     Tells <c>Single</c> / <c>SingleOrDefault</c> (which must see every row the query returned, to
         ///     reject a second one) apart from everything else (which takes the first row and stops).
         ///     Only the outermost call counts; a <c>Single</c> nested in a sub query is the database's to enforce.
         /// </summary>
-        private static SingleMode GetSingleMode(Expression expression)
+        private static RowRule GetRowRule(Expression expression)
         {
             if (expression is MethodCallExpression call && call.Method.DeclaringType == typeof(Queryable))
             {
+                if (call.Method.Name == nameof(Queryable.First))
+                    return RowRule.First;
                 if (call.Method.Name == nameof(Queryable.Single))
-                    return SingleMode.Single;
+                    return RowRule.Single;
                 if (call.Method.Name == nameof(Queryable.SingleOrDefault))
-                    return SingleMode.SingleOrDefault;
+                    return RowRule.SingleOrDefault;
             }
-            return SingleMode.None;
+            return RowRule.None;
         }
 
         private TResult ExecuteOne<TResult>(Expression expression, string sql, IEnumerable<DbParameter> dbParameters, Func<IDataReader, object> elementFactory)
         {
-            var mode = GetSingleMode(expression);
-            if (mode == SingleMode.None)
+            var mode = GetRowRule(expression);
+            if (mode == RowRule.None)
                 return this.dbAdapter.Execute<TResult>(sql, dbParameters, elementFactory);
 
             // The query asks for TOP 2, so this reads at most two rows.
@@ -122,18 +124,20 @@ namespace Atis.Orm.Querying
             {
                 if (!rows.MoveNext())
                 {
-                    if (mode == SingleMode.Single)
+                    if (mode == RowRule.Single || mode == RowRule.First)
                         throw new InvalidOperationException("Sequence contains no elements");
                     return default;
                 }
                 var only = rows.Current;
+                if (mode == RowRule.First)
+                    return only;
                 if (rows.MoveNext())
                     throw new InvalidOperationException("Sequence contains more than one element");
                 return only;
             }
         }
 
-        private async Task<T> ExecuteOneAsync<T>(SingleMode mode, IExecutionContext executionContext, CancellationToken cancellationToken)
+        private async Task<T> ExecuteOneAsync<T>(RowRule mode, IExecutionContext executionContext, CancellationToken cancellationToken)
         {
             IAsyncEnumerable<T> source;
             if (executionContext is IChildAwareExecutionContext childAware)
@@ -151,11 +155,13 @@ namespace Atis.Orm.Querying
             {
                 if (!await rows.MoveNextAsync().ConfigureAwait(false))
                 {
-                    if (mode == SingleMode.Single)
+                    if (mode == RowRule.Single || mode == RowRule.First)
                         throw new InvalidOperationException("Sequence contains no elements");
                     return default;
                 }
                 var only = rows.Current;
+                if (mode == RowRule.First)
+                    return only;
                 if (await rows.MoveNextAsync().ConfigureAwait(false))
                     throw new InvalidOperationException("Sequence contains more than one element");
                 return only;
@@ -193,13 +199,13 @@ namespace Atis.Orm.Querying
         private async Task<T> ExecuteTaskAsync<T>(Expression expression, CancellationToken cancellationToken)
         {
             await this.RunInterceptorsAsync(expression, cancellationToken).ConfigureAwait(false);
-            var singleMode = GetSingleMode(expression);
+            var rowRule = GetRowRule(expression);
             var observation = this.BeginObservation(expression, QueryExecutionStyle.Single);
             if (observation is null)
             {
                 var plainContext = this.GetExecutionContext(expression);
-                if (singleMode != SingleMode.None && !plainContext.IsNonQuery)
-                    return await this.ExecuteOneAsync<T>(singleMode, plainContext, cancellationToken).ConfigureAwait(false);
+                if (rowRule != RowRule.None && !plainContext.IsNonQuery)
+                    return await this.ExecuteOneAsync<T>(rowRule, plainContext, cancellationToken).ConfigureAwait(false);
                 return await this.ExecuteAsyncCore<Task<T>>(plainContext, cancellationToken).ConfigureAwait(false);
             }
 
@@ -207,8 +213,8 @@ namespace Atis.Orm.Querying
             {
                 var executionContext = this.GetExecutionContext(expression, observation);
                 observation.DatabaseStarting();
-                var result = singleMode != SingleMode.None && !executionContext.IsNonQuery
-                    ? await this.ExecuteOneAsync<T>(singleMode, executionContext, cancellationToken).ConfigureAwait(false)
+                var result = rowRule != RowRule.None && !executionContext.IsNonQuery
+                    ? await this.ExecuteOneAsync<T>(rowRule, executionContext, cancellationToken).ConfigureAwait(false)
                     : await this.ExecuteAsyncCore<Task<T>>(executionContext, cancellationToken).ConfigureAwait(false);
                 observation.Completed(result);
                 return result;

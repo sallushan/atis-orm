@@ -251,6 +251,24 @@ namespace Atis.Orm
         }
 
         /// <summary>
+        ///     The asynchronous <see cref="Queryable.First{TSource}(IQueryable{TSource})"/>: the first row.
+        ///     Throws <see cref="InvalidOperationException"/> when the query matches none (use
+        ///     <see cref="FirstOrDefaultAsync{T}"/> for <c>default</c> instead). The statement is <c>TOP 1</c>.
+        /// </summary>
+        public static Task<T> FirstAsync<T>(
+            this IQueryable<T> query,
+            CancellationToken cancellationToken = default)
+        {
+            if (query is null)
+                throw new ArgumentNullException(nameof(query));
+
+            var firstMethod = new Func<IQueryable<T>, T>(Queryable.First).Method;
+            var call = Expression.Call(null, firstMethod, query.Expression);
+
+            return query.Provider.RequireAsync().ExecuteAsync<Task<T>>(call, cancellationToken);
+        }
+
+        /// <summary>
         ///     The asynchronous <see cref="Queryable.Single{TSource}(IQueryable{TSource})"/>: the one row the
         ///     query matches. Throws <see cref="InvalidOperationException"/> when it matches none or more than one.
         /// </summary>

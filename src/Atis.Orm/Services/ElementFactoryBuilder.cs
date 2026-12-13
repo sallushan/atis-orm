@@ -501,6 +501,11 @@ namespace Atis.Orm.Services
 
         private Type GetElementType(Type type)
         {
+            // A string is an IEnumerable<char> and a byte[] an IEnumerable<byte>, but here each is the one
+            // value a column holds, not a sequence of rows (same exclusion as IReflectionService.IsEnumerableType).
+            if (type == typeof(string) || type == typeof(byte[]))
+                return type;
+
             // Handle IQueryable<T>, IEnumerable<T>, Task<T>, etc.
             if (type.IsGenericType)
             {

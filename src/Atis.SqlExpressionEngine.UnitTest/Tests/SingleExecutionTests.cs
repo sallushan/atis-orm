@@ -176,6 +176,73 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             });
         }
 
+        // ---------- First, and string columns ----------
+
+        /// <summary>
+        ///     A string column is one value, not a sequence of characters: reading it used to ask the data
+        ///     reader for a <c>char</c> and fail.
+        /// </summary>
+        [TestMethod]
+        public void A_string_column_can_be_read_with_First_Single_and_their_OrDefault_forms()
+        {
+            var db = new OrmDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                Seed(db, "Ann");
+                var names = Marked(db).Select(x => x.FirstName);
+                Assert.AreEqual("Ann", names.First());
+                Assert.AreEqual("Ann", names.FirstOrDefault());
+                Assert.AreEqual("Ann", names.Single());
+                Assert.AreEqual("Ann", names.SingleOrDefault());
+                Assert.IsNull(Marked(db).Where(x => x.FirstName == "Nobody").Select(x => x.FirstName).FirstOrDefault());
+            });
+        }
+
+        [TestMethod]
+        public async Task A_string_column_can_be_read_asynchronously()
+        {
+            var db = new OrmDbContext();
+            await db.TransactionWithRollbackAsync(async () =>
+            {
+                Seed(db, "Ann");
+                var names = Marked(db).Select(x => x.FirstName);
+                Assert.AreEqual("Ann", await names.FirstAsync());
+                Assert.AreEqual("Ann", await names.FirstOrDefaultAsync());
+                Assert.AreEqual("Ann", await names.SingleAsync());
+            });
+        }
+
+        [TestMethod]
+        public void First_returns_the_first_row_and_throws_when_there_is_none()
+        {
+            var db = new OrmDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                var ex = Assert.ThrowsException<InvalidOperationException>(() => Marked(db).First());
+                StringAssert.Contains(ex.Message, "no elements");
+                Assert.IsNull(Marked(db).FirstOrDefault(), "FirstOrDefault still gives default");
+
+                Seed(db, "Ann");
+                Seed(db, "Bob");
+                Assert.AreEqual("Ann", Marked(db).OrderBy(x => x.FirstName).First().FirstName);
+                Assert.AreEqual("Bob", Marked(db).First(x => x.FirstName == "Bob").FirstName);
+            });
+        }
+
+        [TestMethod]
+        public async Task FirstAsync_returns_the_first_row_and_throws_when_there_is_none()
+        {
+            var db = new OrmDbContext();
+            await db.TransactionWithRollbackAsync(async () =>
+            {
+                await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => Marked(db).FirstAsync());
+
+                Seed(db, "Ann");
+                Seed(db, "Bob");
+                Assert.AreEqual("Ann", (await Marked(db).OrderBy(x => x.FirstName).FirstAsync()).FirstName);
+            });
+        }
+
         // ---------- inside a sub query ----------
 
         private static IQueryable<TestEntities.Employee> Employees(OrmDbContext db) => db.CreateQuery<TestEntities.Employee>();
