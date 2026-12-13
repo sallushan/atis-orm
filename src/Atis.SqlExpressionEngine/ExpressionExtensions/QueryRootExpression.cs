@@ -19,8 +19,9 @@ namespace Atis.SqlExpressionEngine.ExpressionExtensions
 
         /// <summary>
         ///     Set by a preprocessor that has already attached its conditions (global filters) to this root, so that
-        ///     the next pass over the tree does not attach them again. The engine itself ignores it: a filtered root
-        ///     and a plain one become the same table.
+        ///     the next pass over the tree does not attach them again. Code that builds a root can also set it from the
+        ///     start, to read a table without any filter (the ORM does this for the select that reads back a row it has
+        ///     just written). The engine itself ignores it: a filtered root and a plain one become the same table.
         /// </summary>
         public bool IsFiltered { get; }
 
