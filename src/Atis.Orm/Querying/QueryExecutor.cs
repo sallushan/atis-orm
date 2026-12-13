@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -26,14 +27,16 @@ namespace Atis.Orm.Querying
 
         private readonly IQueryExecutionInterceptor[] interceptors;
         private readonly IReflectionService reflectionService;
+        private readonly IQueryExecutionObserver[] observers;
         private IAsyncQueryProvider uninterceptedProvider;
 
-        public QueryExecutor(IDatabaseAdapter dbAdapter, ICompiledQueryCacheProvider queryCacheProvider, IQueryCompiler queryCompiler, IExpressionVariableValuesExtractor expressionVariableValuesExtractor, INavigationInitializer navigationInitializer, IQueryContext queryContext, IEnumerable<IQueryExecutionInterceptor> interceptors = null, IReflectionService reflectionService = null)
+        public QueryExecutor(IDatabaseAdapter dbAdapter, ICompiledQueryCacheProvider queryCacheProvider, IQueryCompiler queryCompiler, IExpressionVariableValuesExtractor expressionVariableValuesExtractor, INavigationInitializer navigationInitializer, IQueryContext queryContext, IEnumerable<IQueryExecutionInterceptor> interceptors = null, IReflectionService reflectionService = null, IEnumerable<IQueryExecutionObserver> observers = null)
         {
             // Only used to build the queries an interceptor asks for (IQueryExecutingContext.AffectedRows),
             // so it is optional: an executor made by hand, with no interceptors, never needs it.
             this.reflectionService = reflectionService;
             this.interceptors = interceptors?.ToArray() ?? new IQueryExecutionInterceptor[0];
+            this.observers = observers?.ToArray() ?? new IQueryExecutionObserver[0];
             this.queryContext = queryContext ?? throw new ArgumentNullException(nameof(queryContext));
             this.dbAdapter = dbAdapter ?? throw new ArgumentNullException(nameof(dbAdapter));
             this.queryCacheProvider = queryCacheProvider ?? throw new ArgumentNullException(nameof(queryCacheProvider));
@@ -45,7 +48,32 @@ namespace Atis.Orm.Querying
         public virtual TResult Execute<TResult>(Expression expression)
         {
             this.RunInterceptors(expression);
-            IExecutionContext executionContext = this.GetExecutionContext(expression);
+            var observation = this.BeginObservation(expression, QueryExecutionStyle.Single);
+            if (observation is null)
+                return this.ExecuteCore<TResult>(expression, null);
+
+            try
+            {
+                var result = this.ExecuteCore<TResult>(expression, observation);
+                observation.DatabaseReturned();
+                // A list comes back as a sequence that only calls the database when it is enumerated, so it
+                // reports itself at the end of that; anything else has already run.
+                if (observation.TryObserveSequence(result, out var observedSequence))
+                    return observedSequence;
+                observation.Completed(result);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                observation.Failed(ex);
+                throw;
+            }
+        }
+
+        private TResult ExecuteCore<TResult>(Expression expression, QueryObservation observation)
+        {
+            IExecutionContext executionContext = observation is null ? this.GetExecutionContext(expression) : this.GetExecutionContext(expression, observation);
+            observation?.DatabaseStarting();
             if (executionContext.IsNonQuery)
             {
                 var result = this.dbAdapter.ExecuteNonQuery(executionContext.Sql, executionContext.DbParameters);
@@ -91,8 +119,26 @@ namespace Atis.Orm.Querying
         private async Task<T> ExecuteTaskAsync<T>(Expression expression, CancellationToken cancellationToken)
         {
             await this.RunInterceptorsAsync(expression, cancellationToken).ConfigureAwait(false);
-            var executionContext = this.GetExecutionContext(expression);
-            return await this.ExecuteAsyncCore<Task<T>>(executionContext, cancellationToken).ConfigureAwait(false);
+            var observation = this.BeginObservation(expression, QueryExecutionStyle.Single);
+            if (observation is null)
+            {
+                var plainContext = this.GetExecutionContext(expression);
+                return await this.ExecuteAsyncCore<Task<T>>(plainContext, cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                var executionContext = this.GetExecutionContext(expression, observation);
+                observation.DatabaseStarting();
+                var result = await this.ExecuteAsyncCore<Task<T>>(executionContext, cancellationToken).ConfigureAwait(false);
+                observation.Completed(result);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                observation.Failed(ex);
+                throw;
+            }
         }
 
         private IAsyncEnumerable<T> ExecuteStream<T>(Expression expression)
@@ -100,8 +146,24 @@ namespace Atis.Orm.Querying
             return new DeferredAsyncEnumerable<T>(async cancellationToken =>
             {
                 await this.RunInterceptorsAsync(expression, cancellationToken).ConfigureAwait(false);
-                var executionContext = this.GetExecutionContext(expression);
-                return this.ExecuteAsyncCore<IAsyncEnumerable<T>>(executionContext, cancellationToken);
+                var observation = this.BeginObservation(expression, QueryExecutionStyle.Sequence);
+                if (observation is null)
+                {
+                    var plainContext = this.GetExecutionContext(expression);
+                    return this.ExecuteAsyncCore<IAsyncEnumerable<T>>(plainContext, cancellationToken);
+                }
+
+                try
+                {
+                    var executionContext = this.GetExecutionContext(expression, observation);
+                    // The sequence reports itself when the caller has read it to the end, stopped, or failed.
+                    return new ObservedAsyncEnumerable<T>(this.ExecuteAsyncCore<IAsyncEnumerable<T>>(executionContext, cancellationToken), observation);
+                }
+                catch (Exception ex)
+                {
+                    observation.Failed(ex);
+                    throw;
+                }
             });
         }
 
@@ -223,10 +285,28 @@ namespace Atis.Orm.Querying
                 throw new ArgumentNullException(nameof(elementFactory));
 
             this.RunInterceptors(expression);
-            var executionContext = this.GetExecutionContext(expression);
-            // No navigation initializer: the caller's factory does not build an entity, so there are no
-            // navigation properties to initialize and nothing for the wrapper to do but add a delegate.
-            return this.dbAdapter.OpenReader(executionContext.Sql, executionContext.DbParameters, elementFactory);
+            var observation = this.BeginObservation(expression, QueryExecutionStyle.Reader);
+            if (observation is null)
+            {
+                var plainContext = this.GetExecutionContext(expression);
+                return this.dbAdapter.OpenReader(plainContext.Sql, plainContext.DbParameters, elementFactory);
+            }
+
+            try
+            {
+                var executionContext = this.GetExecutionContext(expression, observation);
+                observation.DatabaseStarting();
+                // No navigation initializer: the caller's factory does not build an entity, so there are no
+                // navigation properties to initialize and nothing for the wrapper to do but add a delegate.
+                var session = this.dbAdapter.OpenReader(executionContext.Sql, executionContext.DbParameters, elementFactory);
+                observation.Completed(null);
+                return session;
+            }
+            catch (Exception ex)
+            {
+                observation.Failed(ex);
+                throw;
+            }
         }
 
         /// <inheritdoc/>
@@ -236,8 +316,26 @@ namespace Atis.Orm.Querying
                 throw new ArgumentNullException(nameof(elementFactory));
 
             await this.RunInterceptorsAsync(expression, cancellationToken).ConfigureAwait(false);
-            var executionContext = this.GetExecutionContext(expression);
-            return await this.dbAdapter.OpenReaderAsync(executionContext.Sql, executionContext.DbParameters, elementFactory, cancellationToken).ConfigureAwait(false);
+            var observation = this.BeginObservation(expression, QueryExecutionStyle.Reader);
+            if (observation is null)
+            {
+                var plainContext = this.GetExecutionContext(expression);
+                return await this.dbAdapter.OpenReaderAsync(plainContext.Sql, plainContext.DbParameters, elementFactory, cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                var executionContext = this.GetExecutionContext(expression, observation);
+                observation.DatabaseStarting();
+                var session = await this.dbAdapter.OpenReaderAsync(executionContext.Sql, executionContext.DbParameters, elementFactory, cancellationToken).ConfigureAwait(false);
+                observation.Completed(null);
+                return session;
+            }
+            catch (Exception ex)
+            {
+                observation.Failed(ex);
+                throw;
+            }
         }
 
         /// <summary>
@@ -318,8 +416,18 @@ namespace Atis.Orm.Querying
 
         /// <summary>Compiles (or finds) the query and binds its values; the interceptors have already run.</summary>
         protected virtual IExecutionContext GetExecutionContext(Expression expression)
+            => this.GetExecutionContext(expression, null);
+
+        /// <summary>
+        ///     The body of <see cref="GetExecutionContext(Expression)"/>. With an <paramref name="observation"/> it also times the
+        ///     compile and tells the observation what it found; without one it does nothing extra.
+        /// </summary>
+        private IExecutionContext GetExecutionContext(Expression expression, QueryObservation observation)
         {
+            var lookupStart = observation is null ? 0 : Stopwatch.GetTimestamp();
             ICompiledQuery compiledQuery = this.GetOrAddCompiledQuery(expression, out bool cacheHit);
+            // On a hit the lookup is not worth reporting; on a miss it is the translation and compile.
+            var compileTicks = observation is null || cacheHit ? 0 : Stopwatch.GetTimestamp() - lookupStart;
             IReadOnlyDictionary<string, object> parameterValuesByIdentity = null;
             if (cacheHit)
             {
@@ -330,7 +438,17 @@ namespace Atis.Orm.Querying
                 parameterValuesByIdentity = this.expressionVariableValuesExtractor.ExtractVariableValuesByIdentity(expression);
             }
             IExecutionContext executionContext = compiledQuery.GetExecutionContext(parameterValuesByIdentity, useInitialValues: !cacheHit, queryContext: this.queryContext);
+            observation?.Prepared(cacheHit, compileTicks, compiledQuery, executionContext);
             return executionContext;
+        }
+
+        /// <summary>
+        ///     Starts noting down one execution for the observers, or returns <c>null</c> when there are none, in which case
+        ///     nothing is timed or allocated.
+        /// </summary>
+        private QueryObservation BeginObservation(Expression expression, QueryExecutionStyle style)
+        {
+            return this.observers.Length == 0 ? null : new QueryObservation(this, this.observers, expression, style);
         }
 
         protected virtual ICompiledQuery GetOrAddCompiledQuery(Expression expression, out bool cacheHit)

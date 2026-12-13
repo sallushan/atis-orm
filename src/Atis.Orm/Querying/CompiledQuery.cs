@@ -24,6 +24,9 @@ namespace Atis.Orm.Querying
         private readonly bool isNonQuery;
         private readonly Func<IDataReader, object> elementFactory;
 
+        /// <inheritdoc />
+        public string Id { get; protected set; }
+
         protected CompiledQueryBase(bool isNonQuery, Func<IDataReader, object> elementFactory)
         {
             this.isNonQuery = isNonQuery;
@@ -112,6 +115,7 @@ namespace Atis.Orm.Querying
                 throw new ArgumentNullException(nameof(renderer));
             // The SQL text is value-independent here, so render it once with any resolver.
             this.sql = renderer.Render(translation.Fragments, p => p.InitialValue).Sql;
+            this.Id = CompiledQueryIdentity.FromFragments(translation.Fragments);
             this.orderedParameters = translation.QueryParameters;
             this.parameterFactory = parameterFactory ?? throw new ArgumentNullException(nameof(parameterFactory));
         }
@@ -141,6 +145,9 @@ namespace Atis.Orm.Querying
         private readonly IReadOnlyList<ICompiledQuery> children;
         private readonly Func<IDataReader, ChildCollections, object> childAwareElementFactory;
 
+        /// <inheritdoc />
+        public string Id { get; }
+
         /// <summary>
         ///     Initializes a new instance of the <see cref="ChildAwareCompiledQuery"/> class. A <c>null</c> entry in
         ///     <paramref name="children"/> is a child query that is not run.
@@ -150,6 +157,10 @@ namespace Atis.Orm.Querying
             this.parent = parent ?? throw new ArgumentNullException(nameof(parent));
             this.children = children ?? throw new ArgumentNullException(nameof(children));
             this.childAwareElementFactory = childAwareElementFactory ?? throw new ArgumentNullException(nameof(childAwareElementFactory));
+            var childIds = new string[children.Count];
+            for (var i = 0; i < childIds.Length; i++)
+                childIds[i] = children[i]?.Id;
+            this.Id = CompiledQueryIdentity.Combine(parent.Id, childIds);
         }
 
         public IExecutionContext GetExecutionContext(IReadOnlyDictionary<string, object> parameterValuesByIdentity, bool useInitialValues, IQueryContext queryContext = null)
@@ -181,6 +192,7 @@ namespace Atis.Orm.Querying
             if (translation is null)
                 throw new ArgumentNullException(nameof(translation));
             this.fragments = translation.Fragments;
+            this.Id = CompiledQueryIdentity.FromFragments(translation.Fragments);
             this.renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
         }
 

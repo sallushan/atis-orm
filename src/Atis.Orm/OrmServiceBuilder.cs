@@ -108,6 +108,8 @@ namespace Atis.Orm
                 // cannot hold.
                 { typeof(IQueryExecutionInterceptor), new ServiceCharacteristic(ServiceLifetime.Scoped, allowMultiple: true) },
                 { typeof(IEntitySaveInterceptor), new ServiceCharacteristic(ServiceLifetime.Scoped, allowMultiple: true) },
+                // Scoped like the interceptors, so an observer can tag its records with who is calling.
+                { typeof(IQueryExecutionObserver), new ServiceCharacteristic(ServiceLifetime.Scoped, allowMultiple: true) },
                 { typeof(IExpressionConverterFactory<Expression, SqlExpression>), new ServiceCharacteristic(ServiceLifetime.Singleton, allowMultiple: true) },
 
                 { typeof(ILambdaParameterToDataSourceMapper),    new ServiceCharacteristic(ServiceLifetime.Transient) },
@@ -242,6 +244,26 @@ namespace Atis.Orm
             where TImplementation : class, IQueryExecutionInterceptor
         {
             this.TryAdd<IQueryExecutionInterceptor, TImplementation>();
+            return this;
+        }
+
+        /// <summary>
+        ///     Registers an observer that is told about every query once it has finished, with its timings and whether
+        ///     it came from the compiled-query cache. See <see cref="IQueryExecutionObserver"/>.
+        /// </summary>
+        public OrmServiceBuilder AddQueryExecutionObserver<TImplementation>()
+            where TImplementation : class, IQueryExecutionObserver
+        {
+            this.TryAdd<IQueryExecutionObserver, TImplementation>();
+            return this;
+        }
+
+        /// <summary>The factory form of <see cref="AddQueryExecutionObserver{TImplementation}"/>, made once for each context.</summary>
+        public OrmServiceBuilder AddQueryExecutionObserver(Func<IServiceProvider, IQueryExecutionObserver> factory)
+        {
+            if (factory is null)
+                throw new ArgumentNullException(nameof(factory));
+            this.TryAdd<IQueryExecutionObserver>(factory);
             return this;
         }
 
