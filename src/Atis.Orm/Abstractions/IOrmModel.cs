@@ -40,6 +40,17 @@ namespace Atis.Orm.Abstractions
         void AddSqlFunction(SqlFunctionMetadata metadata);
 
         /// <summary>
+        ///     Adds a global query filter. Several filters for the same type are allowed; they all apply.
+        /// </summary>
+        void AddQueryFilter(Atis.Orm.Filters.QueryFilterDefinition filter);
+
+        /// <summary>
+        ///     Every registered query filter, in registration order. Empty when there are none, which is the
+        ///     common case, so callers can skip all filter work with one check.
+        /// </summary>
+        System.Collections.Generic.IReadOnlyList<Atis.Orm.Filters.QueryFilterDefinition> QueryFilters { get; }
+
+        /// <summary>
         ///     <para>
         ///         Returns the persistence side of an entity's mapping, building it with
         ///         <paramref name="factory"/> when the entity was never configured in

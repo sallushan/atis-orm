@@ -126,10 +126,38 @@ namespace Atis.Orm.Metadata
 
         private readonly List<(System.Reflection.MemberInfo Member, string Key)> _contextualValues = new List<(System.Reflection.MemberInfo, string)>();
 
+        private readonly List<Atis.Orm.Filters.QueryFilterDefinition> _queryFilters = new List<Atis.Orm.Filters.QueryFilterDefinition>();
+
+        /// <summary>
+        ///     <para>
+        ///         Registers a global query filter: a condition added to every query that reads <typeparamref name="T"/>,
+        ///         wherever the table appears (the main query, a join, a subquery, a navigation) and to LINQ
+        ///         <c>Update</c> and <c>Delete</c> too. It cannot be switched off.
+        ///     </para>
+        ///     <para>
+        ///         <typeparamref name="T"/> can be an entity, a base class or an interface; a filter for an interface
+        ///         applies to every entity that implements it. Several filters for one entity are all applied.
+        ///     </para>
+        ///     <para>
+        ///         A value that changes per request (the current tenant, say) must come from a context value:
+        ///         <c>mb.QueryFilter&lt;Customer&gt;(c =&gt; c.TenantId == SqlContext.Get&lt;int&gt;("TenantId"))</c>. A plain captured
+        ///         variable would be read once and reused.
+        ///     </para>
+        /// </summary>
+        public ModelBuilder QueryFilter<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate) where T : class
+        {
+            if (predicate == null) throw new ArgumentNullException(nameof(predicate));
+            this._queryFilters.Add(new Atis.Orm.Filters.QueryFilterDefinition(typeof(T), predicate));
+            return this;
+        }
+
         internal void Build()
         {
             foreach (var sqlFunction in this._sqlFunctions.Values)
                 _ormModel.AddSqlFunction(sqlFunction.Build());
+
+            foreach (var queryFilter in _queryFilters)
+                _ormModel.AddQueryFilter(queryFilter);
 
             foreach (var (member, key) in _contextualValues)
                 _ormModel.AddContextualValue(member, key);

@@ -44,6 +44,24 @@ namespace Atis.Orm.Metadata
             this.sqlFunctionAnnotationReader = sqlFunctionAnnotationReader ?? new SqlFunctionAnnotationReader();
         }
 
+        // Written only while the model is being built (one thread, under the initialization lock), read afterwards.
+        // The array is replaced whole on every add, so a reader never sees a half-changed list.
+        private volatile Atis.Orm.Filters.QueryFilterDefinition[] queryFilters = new Atis.Orm.Filters.QueryFilterDefinition[0];
+
+        /// <inheritdoc />
+        public void AddQueryFilter(Atis.Orm.Filters.QueryFilterDefinition filter)
+        {
+            if (filter == null) throw new ArgumentNullException(nameof(filter));
+            var current = this.queryFilters;
+            var updated = new Atis.Orm.Filters.QueryFilterDefinition[current.Length + 1];
+            Array.Copy(current, updated, current.Length);
+            updated[current.Length] = filter;
+            this.queryFilters = updated;
+        }
+
+        /// <inheritdoc />
+        public IReadOnlyList<Atis.Orm.Filters.QueryFilterDefinition> QueryFilters => this.queryFilters;
+
         /// <inheritdoc />
         public void AddSqlFunction(SqlFunctionMetadata metadata)
         {
