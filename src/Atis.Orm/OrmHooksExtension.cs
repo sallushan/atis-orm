@@ -57,6 +57,38 @@ namespace Atis.Orm
         }
     }
 
+    /// <summary>The finished-query twin of <see cref="QueryExecutionHooksExtension"/>, for <c>OnQueryExecuted</c>.</summary>
+    public sealed class QueryExecutedHooksExtension : IServiceContextExtension
+    {
+        private readonly List<Action<QueryExecutionInfo>> hooks = new List<Action<QueryExecutionInfo>>();
+
+        internal void Add(Action<QueryExecutionInfo> hook) => this.hooks.Add(hook);
+
+        /// <inheritdoc />
+        public void AddServices(IServiceCollection services)
+        {
+            new OrmServiceBuilder(services).AddQueryExecutionObserver(
+                provider => new ConfiguredQueryObserver(provider.GetContextExtension<QueryExecutedHooksExtension>().hooks.ToArray()));
+        }
+    }
+
+    /// <summary>The one observer a context gets for all the <c>OnQueryExecuted</c> methods it was configured with.</summary>
+    internal sealed class ConfiguredQueryObserver : IQueryExecutionObserver
+    {
+        private readonly Action<QueryExecutionInfo>[] hooks;
+
+        public ConfiguredQueryObserver(Action<QueryExecutionInfo>[] hooks)
+        {
+            this.hooks = hooks;
+        }
+
+        public void QueryExecuted(QueryExecutionInfo info)
+        {
+            for (var i = 0; i < this.hooks.Length; i++)
+                this.hooks[i](info);
+        }
+    }
+
     internal sealed class QueryHook
     {
         public QueryHook(Action<IQueryExecutingContext> sync, Func<IQueryExecutingContext, CancellationToken, Task> async)
@@ -257,6 +289,30 @@ namespace Atis.Orm
             if (hook is null)
                 throw new ArgumentNullException(nameof(hook));
             return AddQueryHook(config, new QueryHook(null, hook));
+        }
+
+        /// <summary>
+        ///     Runs <paramref name="hook"/> with the record of every query once it has finished: whether it came from the
+        ///     compiled-query cache, how long compiling and the database took, and its SQL. For building statistics. The hook
+        ///     runs on the thread that ran the query, so keep it quick, and see <see cref="IQueryExecutionObserver"/> for what
+        ///     the times mean and for the rules an observer follows. For a class that needs services of its own, register an
+        ///     <see cref="IQueryExecutionObserver"/> with <see cref="OrmServiceBuilder"/> instead.
+        /// </summary>
+        public static DataContextConfiguration OnQueryExecuted(
+            this DataContextConfiguration config, Action<QueryExecutionInfo> hook)
+        {
+            if (config is null)
+                throw new ArgumentNullException(nameof(config));
+            if (hook is null)
+                throw new ArgumentNullException(nameof(hook));
+            var extension = config.FindExtension<QueryExecutedHooksExtension>();
+            if (extension is null)
+            {
+                extension = new QueryExecutedHooksExtension();
+                config.AddOrUpdateExtension(extension);
+            }
+            extension.Add(hook);
+            return config;
         }
 
         private static DataContextConfiguration AddEntityHook(DataContextConfiguration config, IEntitySaveInterceptor hook)
