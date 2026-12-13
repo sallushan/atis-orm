@@ -1,5 +1,4 @@
 using Atis.Orm;
-using Microsoft.Data.SqlClient;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -33,15 +32,6 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                          .Output(x => x.EmployeeId)
                          .ExecuteDictionary();
             return (int)rows[0]["EmployeeId"];
-        }
-
-        private static void SeedSkill(OrmDbContext db, int employeeId, string skillName)
-        {
-            db.InsertEntity<TestEntities.EmployeeSkill>()
-              .Value(x => x.EmployeeId, () => employeeId)
-              .Value(x => x.SkillName, () => skillName)
-              .Value(x => x.ProficiencyLevel, () => 3)
-              .Execute();
         }
 
         private static IQueryable<TestEntities.Employee> Marked(OrmDbContext db) =>
@@ -245,57 +235,22 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
         // ---------- inside a sub query ----------
 
-        private static IQueryable<TestEntities.Employee> Employees(OrmDbContext db) => db.CreateQuery<TestEntities.Employee>();
-
-        private static string[] SkillOf(OrmDbContext db, bool orDefault)
+        /// <summary>
+        ///     A sub query cannot count its rows (zero would give NULL, two would give the server's own error),
+        ///     so <c>Single</c> there is refused instead of pretending to be <c>Single</c>.
+        /// </summary>
+        [TestMethod]
+        public void Single_and_SingleOrDefault_inside_a_sub_query_are_refused()
         {
+            var db = new OrmDbContext();
             var skills = db.CreateQuery<TestEntities.EmployeeSkill>();
-            var rows = orDefault
-                ? Marked(db).OrderBy(e => e.FirstName)
-                      .Select(e => new { e.FirstName, Skill = skills.Where(s => s.EmployeeId == e.EmployeeId).Select(s => s.SkillName).SingleOrDefault() })
-                      .ToList()
-                : Marked(db).OrderBy(e => e.FirstName)
-                      .Select(e => new { e.FirstName, Skill = skills.Where(s => s.EmployeeId == e.EmployeeId).Select(s => s.SkillName).Single() })
-                      .ToList();
-            return rows.Select(r => r.FirstName + ":" + (r.Skill ?? "null")).ToArray();
-        }
 
-        /// <summary>
-        ///     One matching row gives its value; none gives NULL for both forms (the server cannot throw on
-        ///     none, which differs from LINQ's <c>Single</c>).
-        /// </summary>
-        [TestMethod]
-        public void Single_in_a_scalar_sub_query_gives_the_value_or_null()
-        {
-            var db = new OrmDbContext();
-            db.TransactionWithRollback(() =>
-            {
-                var ann = Seed(db, "Ann");
-                Seed(db, "Bob");   // no skill
-                SeedSkill(db, ann, "Sql");
+            var single = Assert.ThrowsException<NotSupportedException>(() =>
+                Marked(db).Select(e => new { e.FirstName, Skill = skills.Where(s => s.EmployeeId == e.EmployeeId).Select(s => s.SkillName).Single() }).ToList());
+            StringAssert.Contains(single.Message, "FirstOrDefault");
 
-                CollectionAssert.AreEqual(new[] { "Ann:Sql", "Bob:null" }, SkillOf(db, orDefault: false));
-                CollectionAssert.AreEqual(new[] { "Ann:Sql", "Bob:null" }, SkillOf(db, orDefault: true));
-            });
-        }
-
-        /// <summary>
-        ///     Two matching rows must surface the server's own error. A <c>TOP 2</c> in the sub query would
-        ///     have hidden it behind an arbitrary first row.
-        /// </summary>
-        [TestMethod]
-        public void Single_in_a_scalar_sub_query_with_two_matches_surfaces_the_server_error()
-        {
-            var db = new OrmDbContext();
-            db.TransactionWithRollback(() =>
-            {
-                var ann = Seed(db, "Ann");
-                SeedSkill(db, ann, "Sql");
-                SeedSkill(db, ann, "Csharp");
-
-                var ex = Assert.ThrowsException<SqlException>(() => SkillOf(db, orDefault: false));
-                StringAssert.Contains(ex.Message, "more than 1 value");
-            });
+            Assert.ThrowsException<NotSupportedException>(() =>
+                Marked(db).Select(e => new { e.FirstName, Skill = skills.Where(s => s.EmployeeId == e.EmployeeId).Select(s => s.SkillName).SingleOrDefault() }).ToList());
         }
     }
 }

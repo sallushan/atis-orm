@@ -72,37 +72,26 @@ select top (1) a_1.StudentId as Col1
         }
 
         [TestMethod]
-        public void Single_inside_a_sub_query_has_no_limit_so_the_server_enforces_it()
+        public void Single_inside_a_sub_query_is_refused()
         {
             var q = queryProvider.DataSet<Student>().Select(x => new
             {
                 Id = x.StudentId,
                 Grd = queryProvider.DataSet<StudentGrade>().Where(y => y.StudentId == x.StudentId).Select(y => y.Grade).Single()
             });
-            Test("Single in sub query", q.Expression, @"
-select	a_1.StudentId as Id, (
-		select	a_2.Grade as Col1
-		from	StudentGrade as a_2
-		where	(a_2.StudentId = a_1.StudentId)
-	) as Grd
-	from	Student as a_1");
+            var ex = Assert.ThrowsException<NotSupportedException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
+            StringAssert.Contains(ex.Message, "outermost");
         }
 
         [TestMethod]
-        public void SingleOrDefault_inside_a_sub_query_has_no_limit_either()
+        public void SingleOrDefault_inside_a_sub_query_is_refused()
         {
             var q = queryProvider.DataSet<Student>().Select(x => new
             {
                 Id = x.StudentId,
                 Grd = queryProvider.DataSet<StudentGrade>().Where(y => y.StudentId == x.StudentId).Select(y => y.Grade).SingleOrDefault()
             });
-            Test("SingleOrDefault in sub query", q.Expression, @"
-select	a_1.StudentId as Id, (
-		select	a_2.Grade as Col1
-		from	StudentGrade as a_2
-		where	(a_2.StudentId = a_1.StudentId)
-	) as Grd
-	from	Student as a_1");
+            Assert.ThrowsException<NotSupportedException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
         }
     }
 }

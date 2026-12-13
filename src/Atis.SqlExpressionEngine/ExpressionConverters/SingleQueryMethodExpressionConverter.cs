@@ -1,6 +1,7 @@
 using Atis.Expressions;
 using Atis.SqlExpressionEngine.Abstractions;
 using Atis.SqlExpressionEngine.SqlExpressions;
+using System;
 using System.Linq;
 using System.Linq.Expressions;
 
@@ -44,15 +45,16 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         At the top level the query gets <c>TOP 2</c>: one row is the answer, a second row proves the
-    ///         sequence was not single, and the caller (which counts the rows) throws. Two rows is all that is
-    ///         ever needed, so the whole table never travels.
+    ///         The query gets <c>TOP 2</c>: one row is the answer, a second row proves the sequence was not
+    ///         single, and the caller (which counts the rows) throws. Two rows is all that is ever needed, so the
+    ///         whole table never travels.
     ///     </para>
     ///     <para>
-    ///         Nested inside another query (a scalar sub query) no <c>TOP</c> is added. SQL Server itself raises
-    ///         "Subquery returned more than 1 value" when a scalar sub query yields two rows, so leaving the
-    ///         limit out keeps that error visible; <c>TOP 2</c> would hide it. Zero rows gives <c>NULL</c> for
-    ///         both <c>Single</c> and <c>SingleOrDefault</c>, because the server cannot throw on none.
+    ///         Only the outermost call is supported. Inside another query (a scalar sub query) nobody counts the
+    ///         rows: zero rows would give <c>NULL</c> instead of throwing, two rows would fail with SQL Server's
+    ///         own error instead of LINQ's, and <c>Single</c> and <c>SingleOrDefault</c> would mean the same.
+    ///         Rather than let it look like <c>Single</c> while behaving otherwise, it throws, and the caller
+    ///         says what they mean (<c>FirstOrDefault</c> for "any one row").
     ///     </para>
     /// </remarks>
     public class SingleQueryMethodExpressionConverter : QueryMethodExpressionConverterBase
@@ -73,13 +75,17 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         /// <inheritdoc />
         protected override SqlExpression Convert(SqlSelectExpression sqlQuery, SqlExpression[] arguments)
         {
+            if (this.ParentConverter != null)
+                throw new NotSupportedException(
+                    $"{this.Expression.Method.Name} is only supported as the outermost call of a query, not inside another query " +
+                    "(a sub query cannot check how many rows it returned). Use FirstOrDefault there if any one row will do.");
+
             if (arguments.Length > 0)
             {
                 var whereCondition = arguments[0];
                 sqlQuery.ApplyWhere(whereCondition, useOrOperator: false);
             }
-            if (this.ParentConverter is null)
-                sqlQuery.ApplyTop(2);
+            sqlQuery.ApplyTop(2);
             return sqlQuery;
         }
     }
