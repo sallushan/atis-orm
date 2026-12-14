@@ -129,7 +129,7 @@ insert into dbo.DictionaryTest (Id, Tag, Amount) values (1, 'One', 10.50), (2, '
         {
             var db = new SqlDbCommunication(ConnectionString);
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.ExecuteDictionary("select Id, Id from dbo.DictionaryTest", null, CommandType.Text));
 
             StringAssert.Contains(thrown.Message, "Id", "The message must name the column that collided.");

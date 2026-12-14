@@ -119,7 +119,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var rootSp = OrmServiceManager.Instance.GetOrAdd(config);
             using var scope = rootSp.GetRequiredService<IServiceScopeFactory>().CreateScope();
 
-            Assert.ThrowsException<InvalidOperationException>(
+            Assert.Throws<InvalidOperationException>(
                 () => scope.ServiceProvider.GetRequiredService<IDbCommunication>());
         }
 
@@ -129,7 +129,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             using var context = new ConnectionStringTestContext(Db1ConnectionString);
             var contextServices = context.GetDataContextServices();
 
-            Assert.ThrowsException<InvalidOperationException>(
+            Assert.Throws<InvalidOperationException>(
                 () => contextServices.Initialize(context, new DataContextConfiguration()));
         }
 

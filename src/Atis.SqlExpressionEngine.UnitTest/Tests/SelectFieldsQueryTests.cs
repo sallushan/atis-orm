@@ -108,7 +108,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             var q = people.SelectFields(x => new object[] { x.Age * 2 });
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => ConvertExpressionToSqlExpression(q.Expression, out _));
 
             StringAssert.Contains(thrown.Message, nameof(QueryExtensions.SelectFields));
@@ -122,7 +122,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             var q = people.SelectFields(x => new object[] { });
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => ConvertExpressionToSqlExpression(q.Expression, out _));
 
             StringAssert.Contains(thrown.Message, "at least one field");
@@ -139,7 +139,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             var q = people.SelectFields(x => new object[] { x.FirstName, x.FirstName });
 
-            Assert.ThrowsException<ArgumentException>(
+            Assert.Throws<ArgumentException>(
                 () => ConvertExpressionToSqlExpression(q.Expression, out _));
         }
 
@@ -148,7 +148,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var people = new Queryable<Person>(this.queryProvider);
 
-            Assert.ThrowsException<ArgumentNullException>(() => people.SelectFields(null));
+            Assert.Throws<ArgumentNullException>(() => people.SelectFields(null));
         }
 
         /// <summary>

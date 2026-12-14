@@ -25,7 +25,7 @@ from	(
         [TestMethod]
         public void String_Join_method_test()
         {
-            var q = queryProvider.Select(() => new { C1 = string.Join(", ", new object[] { "1", 2, "3" }), C2 = string.Join(", ", "abc", "def") });
+            var q = queryProvider.Select(() => new { C1 = string.Join(", ", new object[] { "1", 2, "3" }), C2 = string.Join(", ", new string[] { "abc", "def" }) });
             string expectedResult = @"
 select	a_1.C1 as C1, a_1.C2 as C2
 from	(

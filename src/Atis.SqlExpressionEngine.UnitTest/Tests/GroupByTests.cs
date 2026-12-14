@@ -210,7 +210,7 @@ select	a_2.MaxV as Col1
                         ;
             // The Select before the OrderBy makes it a projection, so the Where after the OrderBy wraps the query.
             // An ORDER BY cannot stay inside that derived table without TOP, so the engine refuses it.
-            var ex = Assert.ThrowsException<NotSupportedException>(() => Test("Complex Group By Test", q.Expression, null));
+            var ex = Assert.Throws<NotSupportedException>(() => Test("Complex Group By Test", q.Expression, null));
             StringAssert.Contains(ex.Message, "OrderBy");
             StringAssert.Contains(ex.Message, "derived table");
         }
@@ -415,7 +415,7 @@ select	a_2.MaxDate as Col1
                         ;
             // The Select before the OrderBy makes it a projection, so the Where after the OrderBy wraps the query.
             // An ORDER BY cannot stay inside that derived table without TOP, so the engine refuses it.
-            var ex = Assert.ThrowsException<NotSupportedException>(() => Test("GroupBy with Having then Select OrderBy Where Select", q.Expression, null));
+            var ex = Assert.Throws<NotSupportedException>(() => Test("GroupBy with Having then Select OrderBy Where Select", q.Expression, null));
             StringAssert.Contains(ex.Message, "OrderBy");
             StringAssert.Contains(ex.Message, "derived table");
         }

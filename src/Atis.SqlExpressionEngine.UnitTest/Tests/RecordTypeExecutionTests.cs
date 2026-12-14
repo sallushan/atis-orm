@@ -187,7 +187,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         public void Select_into_a_constructor_with_an_unmatched_parameter_says_which_one()
         {
             var db = new OrmDbContext();
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.CreateQuery<RecItem>().Select(x => new NoMatchingMember(x.Id, x.Name)).ToList());
 
             StringAssert.Contains(thrown.ToString(), "label");

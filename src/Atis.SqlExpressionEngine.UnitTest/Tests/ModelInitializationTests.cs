@@ -123,7 +123,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             using var scope = rootProvider.GetRequiredService<IServiceScopeFactory>().CreateScope();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => scope.ServiceProvider.GetRequiredService<IOrmModel>());
 
             StringAssert.Contains(thrown.Message, "DataContext");
@@ -159,7 +159,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             using var context = new SelfQueryingContext();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => context.CreateQuery<CrudFluentEmployee>());
 
             StringAssert.Contains(thrown.Message, "OnModelCreating");
@@ -194,7 +194,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             // expression is translated, which is where a root type has to resolve to a mapping.
             var query = context.CreateQuery<NotAnEntity>();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => context.GetService<IQueryTranslator>().Translate(query.Expression));
 
             StringAssert.Contains(thrown.Message, nameof(NotAnEntity),

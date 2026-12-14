@@ -103,7 +103,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                                              .FirstOrDefault()
                           });
 
-            var ex = Assert.ThrowsException<NotSupportedException>(() => query.ToList());
+            var ex = Assert.Throws<NotSupportedException>(() => query.ToList());
             StringAssert.Contains(ex.Message, "OrderBy");
         }
 

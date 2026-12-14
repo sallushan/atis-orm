@@ -77,14 +77,14 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void A_null_predicate_is_refused()
         {
-            Assert.ThrowsException<ArgumentNullException>(() => new QueryFilterDefinition(typeof(TestEntities.Employee), null!));
+            Assert.Throws<ArgumentNullException>(() => new QueryFilterDefinition(typeof(TestEntities.Employee), null!));
         }
 
         [TestMethod]
         public void A_value_type_target_is_refused()
         {
             Expression<Func<int, bool>> predicate = x => x > 0;
-            Assert.ThrowsException<ArgumentException>(() => new QueryFilterDefinition(typeof(int), predicate));
+            Assert.Throws<ArgumentException>(() => new QueryFilterDefinition(typeof(int), predicate));
         }
 
         [TestMethod]
@@ -94,9 +94,9 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             Expression<Func<TestEntities.Employee, TestEntities.Employee, bool>> twoParameters = (a, b) => a.EmployeeId == b.EmployeeId;
             Expression<Func<ISoftDeletable, bool>> wrongParameter = x => x.IsDeleted;
 
-            Assert.ThrowsException<ArgumentException>(() => new QueryFilterDefinition(typeof(TestEntities.Employee), notBool));
-            Assert.ThrowsException<ArgumentException>(() => new QueryFilterDefinition(typeof(TestEntities.Employee), twoParameters));
-            Assert.ThrowsException<ArgumentException>(() => new QueryFilterDefinition(typeof(TestEntities.Employee), wrongParameter));
+            Assert.Throws<ArgumentException>(() => new QueryFilterDefinition(typeof(TestEntities.Employee), notBool));
+            Assert.Throws<ArgumentException>(() => new QueryFilterDefinition(typeof(TestEntities.Employee), twoParameters));
+            Assert.Throws<ArgumentException>(() => new QueryFilterDefinition(typeof(TestEntities.Employee), wrongParameter));
         }
     }
 }

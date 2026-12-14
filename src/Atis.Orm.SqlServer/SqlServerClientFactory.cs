@@ -12,7 +12,7 @@ namespace Atis.Orm.SqlServer
     ///     </para>
     ///     <para>
     ///         The compile-time default differs per target framework only because
-    ///         <c>Microsoft.Data.SqlClient</c> 6.x ships no <c>netstandard2.0</c> asset. Either leg can be
+    ///         <c>Microsoft.Data.SqlClient</c> has no working <c>netstandard2.0</c> asset (its <c>netstandard2.0</c> file is a compile-time stub whose <c>SqlClientFactory.Instance</c> is <c>null</c> at run time). Either leg can be
     ///         overridden with <c>UseSqlServer(connectionString, DbProviderFactory)</c>.
     ///     </para>
     /// </summary>
@@ -20,7 +20,7 @@ namespace Atis.Orm.SqlServer
     {
         /// <summary>
         ///     The client used when the caller does not supply one: <c>Microsoft.Data.SqlClient</c> on
-        ///     <c>net8.0</c>, <c>System.Data.SqlClient</c> on <c>netstandard2.0</c>.
+        ///     <c>net10.0</c>, <c>System.Data.SqlClient</c> on <c>netstandard2.0</c>.
         /// </summary>
         public static DbProviderFactory Default =>
 #if NET8_0_OR_GREATER

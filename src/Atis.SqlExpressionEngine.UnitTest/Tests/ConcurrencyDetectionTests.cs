@@ -92,7 +92,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             Exception failure = null;
             var thread = StartOnAnUnrelatedFlow(
-                () => Assert.ThrowsException<InvalidOperationException>(() => detector.EnterCriticalSection()),
+                () => Assert.Throws<InvalidOperationException>(() => detector.EnterCriticalSection()),
                 ex => failure = ex);
             thread.Join();
             if (failure != null)
@@ -150,7 +150,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             using (new SectionHolder(detector))
             {
-                var ex = Assert.ThrowsException<InvalidOperationException>(
+                var ex = Assert.Throws<InvalidOperationException>(
                     () => detector.EnterCriticalSection());
 
                 // The message is the whole value of the guard: without it this surfaces later as a
@@ -288,7 +288,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             using (new BusyInstance(db))
             {
-                var ex = Assert.ThrowsException<InvalidOperationException>(
+                var ex = Assert.Throws<InvalidOperationException>(
                     () => db.ExecuteScalarCommand<int>("select 1", null, CommandType.Text));
 
                 StringAssert.Contains(ex.Message, "A second operation was started");
@@ -302,7 +302,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             using (new BusyInstance(db))
             {
-                Assert.ThrowsException<InvalidOperationException>(
+                Assert.Throws<InvalidOperationException>(
                     () => db.OpenReader("select 1", null, CommandType.Text, r => r.GetInt32(0)));
             }
         }
@@ -322,8 +322,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                     // The session shares the instance's detector, so a row read is an operation on the
                     // instance like any other -- otherwise the one long lived thing in the API would be the
                     // one thing left unguarded.
-                    Assert.ThrowsException<InvalidOperationException>(() => session.Read());
-                    Assert.ThrowsException<InvalidOperationException>(() => session.Current);
+                    Assert.Throws<InvalidOperationException>(() => session.Read());
+                    Assert.Throws<InvalidOperationException>(() => session.Current);
                 }
 
                 // Still perfectly usable once the other flow has finished: the guard rejects the call, it

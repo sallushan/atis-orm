@@ -294,7 +294,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             {
                 SeedTen(db, "ChildPage9");
 
-                Assert.ThrowsException<NotSupportedException>(() =>
+                Assert.Throws<NotSupportedException>(() =>
                     db.CreateQuery<TestEntities.Employee>()
                       .Where(e => e.LastName == "ChildPage9")
                       .Select(e => new { e.FirstName, Skills = skills.Where(s => s.EmployeeId == e.EmployeeId).ToList() })

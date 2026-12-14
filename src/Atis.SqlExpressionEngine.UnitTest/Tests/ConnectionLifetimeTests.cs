@@ -176,7 +176,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             // The connection is open by the time the command fails, and no session comes back to release
             // it -- so if OpenReader did not clean up after itself, the claim would be stranded for the
             // life of the instance.
-            Assert.ThrowsException<SqlException>(
+            Assert.Throws<SqlException>(
                 () => db.OpenReader("select * from a_table_that_does_not_exist", null, CommandType.Text, r => null));
 
             Assert.IsNull(db.CurrentConnection,
@@ -188,7 +188,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new ProbeDbCommunication(ConnectionString);
 
-            await Assert.ThrowsExceptionAsync<SqlException>(
+            await Assert.ThrowsAsync<SqlException>(
                 () => db.OpenReaderAsync("select * from a_table_that_does_not_exist", null, CommandType.Text, r => null, default));
 
             Assert.IsNull(db.CurrentConnection);
@@ -232,8 +232,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             // The reader underneath is gone; saying so is better than the null reference that reaching for
             // it would otherwise produce.
-            Assert.ThrowsException<ObjectDisposedException>(() => session.Read());
-            Assert.ThrowsException<ObjectDisposedException>(() => session.Current);
+            Assert.Throws<ObjectDisposedException>(() => session.Read());
+            Assert.Throws<ObjectDisposedException>(() => session.Current);
         }
 
         [TestMethod]

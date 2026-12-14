@@ -295,7 +295,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             {
                 var document = new StoredDocument { Name = name, RecordState = RecordState.Added };
 
-                Assert.ThrowsException<IOException>(() => db.SaveWithProgress(
+                Assert.Throws<IOException>(() => db.SaveWithProgress(
                     document,
                     null,
                     map => map.Stream(x => x.Content, new ForwardOnlyStream(Bytes(5000), failAfter: 2500)),
@@ -353,7 +353,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new OrmDbContext();
             var document = new StoredDocument { DocumentId = 1, Name = "x", RecordState = RecordState.Updated };
 
-            var ex = Assert.ThrowsException<ArgumentException>(() => db.SaveWithProgress(
+            var ex = Assert.Throws<ArgumentException>(() => db.SaveWithProgress(
                 document,
                 null,
                 map => map.Text(x => x.Name, new StringReader("x")).Text(x => x.Name, new StringReader("y"))));

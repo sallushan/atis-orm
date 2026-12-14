@@ -196,7 +196,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var employees = new Queryable<Employee>(this.queryProvider);
             var q = employees.Where(x => new string[] { }.Contains(x.Department));
 
-            var error = Assert.ThrowsException<InvalidOperationException>(() => this.RenderWithSqlServer(q.Expression));
+            var error = Assert.Throws<InvalidOperationException>(() => this.RenderWithSqlServer(q.Expression));
             StringAssert.Contains(error.Message, "IN list needs at least one value");
         }
 
@@ -210,7 +210,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var employees = new Queryable<Employee>(this.queryProvider);
             var q = employees.Where(x => new string[2].Contains(x.Department));
 
-            var error = Assert.ThrowsException<InvalidOperationException>(() => this.RenderWithSqlServer(q.Expression));
+            var error = Assert.Throws<InvalidOperationException>(() => this.RenderWithSqlServer(q.Expression));
             StringAssert.Contains(error.Message, "creates an array by length");
         }
 

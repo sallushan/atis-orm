@@ -70,7 +70,7 @@ delete from dbo.ExternalTxTest;";
 
             // Left as-is deliberately: the caller has not handed the transaction over, so the ORM cannot
             // know about it, and the driver's own message is the clearest thing anyone will see.
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.ExecuteScalarCommand<int>("select 1", null, CommandType.Text));
             StringAssert.Contains(thrown.Message, "pending local transaction");
 
@@ -86,7 +86,7 @@ delete from dbo.ExternalTxTest;";
 
             var db = new SqlDbCommunication(conn);
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.Transaction(() => { }));
             StringAssert.Contains(thrown.Message, "parallel transactions");
 
@@ -200,7 +200,7 @@ delete from dbo.ExternalTxTest;";
             db.ExecuteNonQueryCommand(
                 "insert into dbo.ExternalTxTest (Id) values (5)", null, CommandType.Text);
 
-            Assert.ThrowsException<InvalidOperationException>(() =>
+            Assert.Throws<InvalidOperationException>(() =>
                 db.TransactionWithSavepoint(() =>
                 {
                     db.ExecuteNonQueryCommand(
@@ -339,7 +339,7 @@ delete from dbo.ExternalTxTest;";
             callerTx.Rollback();
             callerTx.Dispose();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.ExecuteNonQueryCommand(
                     "insert into dbo.ExternalTxTest (Id) values (9)", null, CommandType.Text));
 
@@ -358,7 +358,7 @@ delete from dbo.ExternalTxTest;";
             db.Transaction(() =>
             {
                 using var strayTx = conn.BeginTransaction();
-                var thrown = Assert.ThrowsException<InvalidOperationException>(
+                var thrown = Assert.Throws<InvalidOperationException>(
                     () => db.UseTransaction(strayTx));
                 StringAssert.Contains(thrown.Message, "running");
                 strayTx.Rollback();
@@ -376,7 +376,7 @@ delete from dbo.ExternalTxTest;";
 
             var db = new SqlDbCommunication(conn);
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.UseTransaction(callerTx));
             StringAssert.Contains(thrown.Message, "disposed");
         }
@@ -393,7 +393,7 @@ delete from dbo.ExternalTxTest;";
 
             var db = new SqlDbCommunication(ownConn);
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.UseTransaction(otherTx));
             StringAssert.Contains(thrown.Message, "different connection");
 

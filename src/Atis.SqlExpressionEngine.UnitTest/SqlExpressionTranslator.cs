@@ -2,7 +2,6 @@ using Atis.Orm.Translation;
 using Atis.SqlExpressionEngine.Internal;
 using Atis.SqlExpressionEngine.Services;
 using Atis.SqlExpressionEngine.SqlExpressions;
-using Newtonsoft.Json.Linq;
 using System.Text;
 
 namespace Atis.SqlExpressionEngine.UnitTest

@@ -52,7 +52,7 @@ values (42, 'John')
             var people = new Queryable<Person>(this.queryProvider).Where(x => x.Age > 18);
             Expression<Func<int>> expr = () => people.Insert(() => new Person { FirstName = "John" });
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => ConvertExpressionToSqlExpression(expr.Body, out _));
 
             StringAssert.Contains(thrown.Message, nameof(QueryExtensions.BulkInsert));
@@ -85,9 +85,9 @@ values (42, 'John')
         public void Sql_insert_enforces_its_collection_invariants()
         {
             var table = new SqlTable("Person");
-            Assert.ThrowsException<ArgumentException>(() =>
+            Assert.Throws<ArgumentException>(() =>
                 new SqlInsertExpression(table, Array.Empty<string>(), Array.Empty<SqlExpression>(), null));
-            Assert.ThrowsException<ArgumentException>(() =>
+            Assert.Throws<ArgumentException>(() =>
                 new SqlInsertExpression(
                     table,
                     new[] { "FirstName" },
@@ -591,7 +591,7 @@ where	(a_1.ItemId = '123')
 
             var update = (SqlUpdateExpression)ConvertExpressionToSqlExpression(provider.CapturedExpression, out _);
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => new Atis.Orm.Services.ElementFactoryBuilder().CreateElementFactory(provider.CapturedExpression, update));
 
             StringAssert.Contains(thrown.Message, nameof(Asset.SerialNumber),
@@ -663,7 +663,7 @@ where	(a_1.ItemId = '123')
         {
             var provider = new ExpressionCapturingQueryProvider();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(() =>
+            var thrown = Assert.Throws<InvalidOperationException>(() =>
                 provider.UpdateEntity<Employee>()
                         .Set(x => x.CalcFullName, () => "X")
                         .Key(x => x.EmployeeId, () => "1")
@@ -684,7 +684,7 @@ where	(a_1.ItemId = '123')
         {
             var provider = new ExpressionCapturingQueryProvider();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(() =>
+            var thrown = Assert.Throws<InvalidOperationException>(() =>
                 provider.UpdateEntity<Marksheet>()
                         .Set(x => x.CalcPercentage, () => 50m)
                         .Key(x => x.RowId, () => Guid.Empty)
@@ -711,7 +711,7 @@ where	(a_1.ItemId = '123')
         {
             var provider = new ExpressionCapturingQueryProvider();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(() =>
+            var thrown = Assert.Throws<InvalidOperationException>(() =>
                 provider.UpdateEntity<Asset>()
                         .Set(x => (object)x.RowId, () => (object)Guid.Empty)
                         .Key(x => x.ItemId, () => "123")
@@ -869,14 +869,14 @@ where	(a_1.ItemId = '123')
         {
             var provider = new ExpressionCapturingQueryProvider();
 
-            var fromExecute = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            var fromExecute = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => provider.UpdateEntity<Asset>()
                               .Set(x => x.Description, () => "Check")
                               .Key(x => x.ItemId, () => "123")
                               .ExecuteAsync());
             StringAssert.Contains(fromExecute.Message, "does not support asynchronous");
 
-            var fromOutput = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            var fromOutput = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => provider.UpdateEntity<Asset>()
                               .Set(x => x.Description, () => "Check")
                               .Key(x => x.ItemId, () => "123")
@@ -1147,7 +1147,7 @@ where	((a_1.ItemId = '123') and (a_1.SerialNumber = 'SN-1'))
         {
             var provider = new ExpressionCapturingQueryProvider();
 
-            var exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => provider.DeleteEntity<Asset>()
                               .Key(x => x.ItemId, () => "123")
                               .ExecuteAsync());

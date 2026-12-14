@@ -132,7 +132,6 @@ select	a_1.Age as Col1
         }
 
         [TestMethod]
-        [ExpectedException(typeof(UnresolvedMemberAccessException))]
         public void OrderBy_member_not_selected_in_Select_should_throw_exception()
         {
             var students = new Queryable<Student>(queryProvider);
@@ -141,7 +140,8 @@ select	a_1.Age as Col1
                                 ;
             string expectedResult = null;
 
-            Test("OrderBy member not selected in Select should throw exception", q.Expression, expectedResult);
+            Assert.Throws<UnresolvedMemberAccessException>(() =>
+                Test("OrderBy member not selected in Select should throw exception", q.Expression, expectedResult));
         }
 
     }

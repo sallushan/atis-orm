@@ -57,7 +57,7 @@ namespace Atis.Orm.SqlServer
         ///     </para>
         ///     <para>
         ///         Without this, the client is the one this assembly was built against for the consuming
-        ///         target framework: <c>Microsoft.Data.SqlClient</c> on <c>net8.0</c>,
+        ///         target framework: <c>Microsoft.Data.SqlClient</c> on <c>net10.0</c>,
         ///         <c>System.Data.SqlClient</c> on <c>netstandard2.0</c>.
         ///     </para>
         /// </summary>

@@ -141,7 +141,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             this.WrapQuery();
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(
+            var ex = Assert.Throws<InvalidOperationException>(
                 () => this.query.ApplyWhere(this.Equal(this.UnfixableColumn(), "B"), useOrOperator: false));
 
             StringAssert.Contains(ex.Message, nameof(SqlSelectExpression.ApplyWhere));
@@ -159,7 +159,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             {
                 this.WrapQuery();
 
-                Assert.ThrowsException<InvalidOperationException>(
+                Assert.Throws<InvalidOperationException>(
                     () => this.query.ApplyWhere(this.Equal(this.UnfixableColumn(), "B"), useOrOperator: false));
             }
             finally

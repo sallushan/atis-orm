@@ -286,10 +286,10 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 };
 
                 // the row looks removed to the save, which is what the ORM reports for a row that is not there
-                Assert.ThrowsException<ConcurrencyViolationException>(() => db.SaveEntity(stale));
+                Assert.Throws<ConcurrencyViolationException>(() => db.SaveEntity(stale));
                 stale.RecordState = RecordState.Deleted;
                 // the row looks removed to the save, which is what the ORM reports for a row that is not there
-                Assert.ThrowsException<ConcurrencyViolationException>(() => db.SaveEntity(stale));
+                Assert.Throws<ConcurrencyViolationException>(() => db.SaveEntity(stale));
 
                 Assert.IsTrue(db.RowExists(hidden));
                 Assert.AreEqual("FilterSaveHidden", db.RawFirstName(hidden));

@@ -56,7 +56,7 @@ delete from dbo.TranTest;");
         {
             using var db = new TranTestContext();
 
-            Assert.ThrowsException<InvalidOperationException>(() => db.Transaction(() =>
+            Assert.Throws<InvalidOperationException>(() => db.Transaction(() =>
             {
                 db.ExecuteNonQuery("insert into dbo.TranTest (Id, Tag) values (1, 'a')");
                 db.ExecuteNonQuery("insert into dbo.TranTest (Id, Tag) values (2, 'b')");
@@ -74,7 +74,7 @@ delete from dbo.TranTest;");
         {
             using var db = new TranTestContext();
 
-            Assert.ThrowsException<InvalidOperationException>(() => db.Transaction(() =>
+            Assert.Throws<InvalidOperationException>(() => db.Transaction(() =>
             {
                 db.Transaction(() => db.ExecuteNonQuery("insert into dbo.TranTest (Id, Tag) values (1, 'inner')"));
                 throw new InvalidOperationException("boom");
@@ -239,7 +239,7 @@ delete from dbo.TranTest;");
         {
             using var db = new TranTestContext();
 
-            Assert.ThrowsException<InvalidOperationException>(() => db.Transaction(() =>
+            Assert.Throws<InvalidOperationException>(() => db.Transaction(() =>
             {
                 db.ExecuteNonQuery("insert into dbo.TranTest (Id, Tag) values (1, 'before')");
                 db.TransactionWithSavepoint(() => throw new InvalidOperationException("boom"));
@@ -253,7 +253,7 @@ delete from dbo.TranTest;");
         {
             using var db = new TranTestContext();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.TransactionWithSavepoint(() => { }));
 
             StringAssert.Contains(thrown.Message, "outer transaction");
@@ -276,7 +276,7 @@ delete from dbo.TranTest;");
         {
             using var db = new TranTestContext();
 
-            await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => db.TransactionAsync(async () =>
+            await Assert.ThrowsAsync<InvalidOperationException>(() => db.TransactionAsync(async () =>
             {
                 await db.ExecuteNonQueryAsync("insert into dbo.TranTest (Id, Tag) values (1, 'a')");
                 await db.ExecuteNonQueryAsync("insert into dbo.TranTest (Id, Tag) values (2, 'b')");
@@ -330,7 +330,7 @@ delete from dbo.TranTest;");
         {
             using var db = new TranTestContext();
 
-            await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => db.TransactionAsync(() =>
+            await Assert.ThrowsAsync<InvalidOperationException>(() => db.TransactionAsync(() =>
             {
                 db.Transaction(() => db.ExecuteNonQuery("insert into dbo.TranTest (Id, Tag) values (1, 'sync')"));
                 throw new InvalidOperationException("boom");

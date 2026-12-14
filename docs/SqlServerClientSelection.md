@@ -13,7 +13,7 @@ rather than a compile-time fact.
 
 ## The default
 
-`Atis.Orm` and `Atis.Orm.SqlServer` multi-target `netstandard2.0` and `net8.0`, and each leg carries a
+`Atis.Orm` and `Atis.Orm.SqlServer` multi-target `netstandard2.0` and `net10.0`, and each leg carries a
 working default so `UseSqlServer(connectionString)` needs no extra setup:
 
 ```csharp
@@ -21,72 +21,73 @@ protected override void OnConfiguring(DataContextConfiguration config)
     => config.UseSqlServer(connectionString);   // whichever client this TFM defaults to
 ```
 
-The legs differ only because **`Microsoft.Data.SqlClient` 6.x ships no `netstandard2.0` asset** — it
-targets `net462`, `net8.0` and `net9.0` only. (5.2.x was the last line with a `netstandard2.0` asset.)
+| Leg | Default client |
+|---|---|
+| `net10.0` | Microsoft.Data.SqlClient 8.0.0 |
+| `netstandard2.0` | System.Data.SqlClient 4.9.0 (legacy, deprecated) |
+
+The legs differ because **only the `net10.0` and `net462` builds of Microsoft.Data.SqlClient 8.x contain a
+client.** The package also lists a `netstandard2.0` file, but it is a 92 KB compile-time stub, not an
+implementation: referenced from a `netstandard2.0` library and run on .NET 8 (the case that was tried),
+`SqlClientFactory.Instance` is `null`, so a zero-config default built on it would fail at run time. This
+was checked by running the `netstandard2.0` build on .NET 8 against SQL Server. The `netstandard2.0` leg
+therefore keeps `System.Data.SqlClient`, which that same run showed working; see [Overriding it](#overriding-it) to
+pin the maintained client. (The 6.x line had no `netstandard2.0` asset at all; 5.2.x was the last line
+that shipped a working one.)
+
+`net10.0` also pins `Microsoft.Bcl.Cryptography` 10.0.16: SqlClient 8.0.0 depends on 10.0.15, which has a
+known high severity advisory (GHSA-jhxf-6qff-p2jg). The pin is a floor and can go once SqlClient raises
+its own minimum.
 
 ---
 
 ## Which leg does my project get?
 
-Verified by restoring a real consumer project on each target framework:
+NuGet gives a project the closest build it can use:
 
 | Your target framework | Leg resolved | Default client | Async connection close |
 |---|---|---|---|
-| `net8.0`, `net9.0`, `net10.0` | `lib/net8.0` | Microsoft.Data.SqlClient 6.0.2 | real `CloseAsync`/`DisposeAsync` |
-| `net6.0`, `net7.0`, `netcoreapp3.1` | `lib/netstandard2.0` | System.Data.SqlClient 4.9.0 | falls back to sync `Close()` |
+| `net10.0` and later | `lib/net10.0` | Microsoft.Data.SqlClient 8.0.0 | real `CloseAsync`/`DisposeAsync` |
+| `net8.0`, `net9.0`, `net6.0`, `net7.0`, `netcoreapp3.1` | `lib/netstandard2.0` | System.Data.SqlClient 4.9.0 | falls back to sync `Close()` |
 | `net472`, `net48` (.NET Framework) | `lib/netstandard2.0` | System.Data.SqlClient 4.9.0 | falls back to sync `Close()` |
 | `net461` – `net471` | `lib/netstandard2.0` | System.Data.SqlClient 4.9.0 | falls back to sync `Close()` |
 | `netstandard2.0` libraries | `lib/netstandard2.0` | System.Data.SqlClient 4.9.0 | falls back to sync `Close()` |
 
-Everything from `net461` upward resolves and works. Two caveats are worth knowing:
+The table follows from the package contents. It was last checked by restoring real consumer projects
+when the library still had a `net8.0` leg; it has not been re-run for `net10.0`.
 
-**`net6.0` / `net7.0` / `netcoreapp3.1` get the conservative leg.** NuGet will not hand a `net8.0`
-asset to a `net7.0` or lower project, so these runtimes fall back to `netstandard2.0` even though they
-could support more. In practice that means `CloseConnectionAsync` completes synchronously, and the
-default client is the deprecated one. The client is easy to fix — see
-[Overriding it](#overriding-it) — the async fallback is not. This was judged acceptable because all
-three runtimes are past end of support (netcoreapp3.1 Dec 2022, net7.0 May 2024, net6.0 Nov 2024).
+**`net9.0` and everything older get the conservative leg.** NuGet will not hand a `net10.0` asset to a
+`net9.0` or lower project, so these runtimes fall back to `netstandard2.0` even though they could
+support more. In practice that means `CloseConnectionAsync` completes synchronously, and the default
+client is the deprecated one. The client is easy to fix — see [Overriding it](#overriding-it) — the
+async fallback is not. This was judged acceptable because these runtimes are past end of support
+(netcoreapp3.1 Dec 2022, net7.0 May 2024, net6.0 Nov 2024, net8.0 and net9.0 Nov 2026) and `net10.0` is
+the only current LTS. A separate `net8.0` leg was dropped on purpose: no test would run it, and it
+would serve only runtimes that are out of support.
 
-> ### Why not replace the `net8.0` leg with `netstandard2.1`?
+> ### Why not a `netstandard2.1` leg?
 >
-> It looks tempting: `netstandard2.1` is compatible with everything from `netcoreapp3.0` through
-> `net10.0`, so two legs would cover every runtime *and* light up the async paths — no third leg
-> needed. It was evaluated and rejected for one reason:
+> `netstandard2.1` is compatible with everything from `netcoreapp3.0` through `net10.0`, so it looks like
+> a way to light up the async paths for the older runtimes too. It was rejected when the client was on
+> 6.x, because MDS 6.x could not be referenced from a `netstandard2.1` project: NuGet silently fell back
+> to the *.NET Framework* asset and the build broke (`NU1701`, then `CS0234`), capping such a leg at MDS
+> 5.2.2.
 >
-> **`Microsoft.Data.SqlClient` 6.x cannot be referenced from a `netstandard2.1` project.** MDS 6.x
-> ships `net462`, `net8.0` and `net9.0` only. NuGet does not fail cleanly on this — it silently falls
-> back to the *.NET Framework* asset and the compile then breaks:
->
-> ```
-> warning NU1701: Package 'Microsoft.Data.SqlClient 6.0.2' was restored using
->                 '.NETFramework,Version=v4.6.1, ...' instead of 'netstandard2.1'
-> error CS0234: The type or namespace name 'SqlClient' does not exist in 'System.Data'
-> ```
->
-> A `netstandard2.1` leg is therefore capped at MDS 5.2.2, which would cost `net8.0`+ consumers — the
-> current LTS, and where most consumers are — their MDS 6.x default. Helping three end-of-life
-> runtimes was not judged worth downgrading the supported one.
->
-> If that trade ever looks right, note two mitigations that were verified: NuGet resolves MDS assets
-> against the *consumer's* framework independently, so a `net9.0` app on a `netstandard2.1` leg still
-> runs MDS's `lib/net8.0` build; and the version cap is only a default — a consumer adding their own
-> `Microsoft.Data.SqlClient` 6.x reference resolves and builds cleanly, because this assembly only
-> ever touches `SqlClientFactory.Instance`.
->
-> The no-compromise option is three legs — `netstandard2.0` + `netstandard2.1` + `net8.0` — at the
-> cost of a third build/pack leg and a second MDS version to keep patched.
+> MDS 8.x does not change that: its `netstandard2.0` file is the same kind of compile-time stub, so a
+> `netstandard2.1` leg still has no working zero-config client above 5.2.2, and it would only help
+> runtimes that are out of support. It is not worth a third build and pack leg.
 
-**`net472` is the practical .NET Framework floor.** `net461` restores, and this is exactly the reach
-the library has always had, but consuming a `netstandard2.0` package from .NET Framework below 4.7.2
-is well known for needing binding redirects and `NETStandard.Library` shims. On 4.7.2+ that friction
-largely disappears.
+**`net472` is the practical .NET Framework floor.** `net461` restores, and this is exactly the reach the
+library has always had, but consuming a `netstandard2.0` package from .NET Framework below 4.7.2 is
+well known for needing binding redirects and `NETStandard.Library` shims. On 4.7.2+ that friction
+largely disappears. .NET Framework is supported but not tested.
 
 ---
 
 ## Overriding it
 
 Pass a `DbProviderFactory` to pin the client explicitly. This works on either leg — a
-`netstandard2.0` consumer can opt into `Microsoft.Data.SqlClient`, and a `net8.0` consumer can stay on
+`netstandard2.0` consumer can opt into `Microsoft.Data.SqlClient`, and a `net10.0` consumer can stay on
 the legacy provider — as long as the corresponding package is referenced by the application.
 
 ```csharp
@@ -95,8 +96,8 @@ config.UseSqlServer(connectionString, System.Data.SqlClient.SqlClientFactory.Ins
 ```
 
 This is the escape hatch for the older runtimes in the table above. A `net6.0` project that does not
-want the deprecated client references `Microsoft.Data.SqlClient` 5.2.x itself (the last line with
-`net6.0` / `netstandard2.1` / `netstandard2.0` assets) and pins it:
+want the deprecated client references `Microsoft.Data.SqlClient` itself: 5.2.x (the last line with a working client for
+`net6.0`, `netstandard2.1` and `netstandard2.0`). It then pins it:
 
 ```csharp
 // net6.0 project, with its own PackageReference to Microsoft.Data.SqlClient 5.2.2

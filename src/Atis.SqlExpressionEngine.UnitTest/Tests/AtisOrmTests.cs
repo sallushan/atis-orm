@@ -576,7 +576,7 @@ OUTER APPLY (
         public void Fluent_CompositeKey_CountMismatch_Throws_AtModelBuild()
         {
             // mismatched key counts: parent has 2 keys, child selector provides 1
-            var ex = Assert.ThrowsException<InvalidOperationException>(ConfigureMismatchedCompositeKey);
+            var ex = Assert.Throws<InvalidOperationException>(ConfigureMismatchedCompositeKey);
             StringAssert.Contains(ex.Message, "Composite key mismatch");
         }
 
@@ -764,7 +764,7 @@ OUTER APPLY (
         {
             using var ctx = await SeededContextAsync();
 
-            var ex = Assert.ThrowsException<RecordNotFoundException>(
+            var ex = Assert.Throws<RecordNotFoundException>(
                 () => ctx.GetRequiredEntity<TestEntities.Employee>(-1));
 
             // The type and the key are exposed as data, so callers never have to parse the message.
@@ -778,7 +778,7 @@ OUTER APPLY (
         {
             using var ctx = await SeededContextAsync();
 
-            var ex = await Assert.ThrowsExceptionAsync<RecordNotFoundException>(
+            var ex = await Assert.ThrowsAsync<RecordNotFoundException>(
                 () => ctx.GetRequiredEntityAsync<TestEntities.EmployeeSkill>(new { SkillId = -1, EmployeeId = -2 }));
 
             Assert.AreEqual(typeof(TestEntities.EmployeeSkill), ex.EntityType);
@@ -792,7 +792,7 @@ OUTER APPLY (
             using var ctx = new OrmDbContext();
 
             // EmployeeSkill is keyed on (SkillId, EmployeeId); a lone value cannot say which it is.
-            var ex = Assert.ThrowsException<ArgumentException>(
+            var ex = Assert.Throws<ArgumentException>(
                 () => ctx.GetEntity<TestEntities.EmployeeSkill>(1));
 
             StringAssert.Contains(ex.Message, "SkillId");
@@ -806,7 +806,7 @@ OUTER APPLY (
 
             // A misspelt key property leaves the column it was meant to supply with nothing supplying it,
             // which is what turns a typo into an error rather than a wrong row.
-            var ex = Assert.ThrowsException<ArgumentException>(
+            var ex = Assert.Throws<ArgumentException>(
                 () => ctx.GetEntity<TestEntities.EmployeeSkill>(new { SkilId = 1, EmployeeId = 2 }));
 
             StringAssert.Contains(ex.Message, "SkillId");
@@ -817,7 +817,7 @@ OUTER APPLY (
         {
             using var ctx = new OrmDbContext();
 
-            var ex = Assert.ThrowsException<ArgumentException>(
+            var ex = Assert.Throws<ArgumentException>(
                 () => ctx.GetEntity<TestEntities.Employee>("not-an-int"));
 
             StringAssert.Contains(ex.Message, "EmployeeId");
@@ -829,9 +829,9 @@ OUTER APPLY (
         {
             using var ctx = new OrmDbContext();
 
-            Assert.ThrowsException<ArgumentNullException>(
+            Assert.Throws<ArgumentNullException>(
                 () => ctx.GetEntity<TestEntities.Employee>(null));
-            await Assert.ThrowsExceptionAsync<ArgumentNullException>(
+            await Assert.ThrowsAsync<ArgumentNullException>(
                 () => ctx.GetEntityAsync<TestEntities.Employee>(null));
         }
 
@@ -841,7 +841,7 @@ OUTER APPLY (
             using var ctx = new OrmDbContext();
 
             // EmployeeDegree is [DbTable] but declares no [PrimaryKey], so there is nothing to match on.
-            Assert.ThrowsException<InvalidOperationException>(
+            Assert.Throws<InvalidOperationException>(
                 () => ctx.GetEntity<EmployeeDegree>(Guid.NewGuid()));
         }
 

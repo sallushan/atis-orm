@@ -175,7 +175,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             db.TransactionWithRollback(() =>
             {
                 var item = new HookedItem { Name = "refuse-me", RecordState = RecordState.Added };
-                var ex = Assert.ThrowsException<InvalidOperationException>(() => db.SaveEntity(item));
+                var ex = Assert.Throws<InvalidOperationException>(() => db.SaveEntity(item));
                 Assert.AreEqual("Not allowed.", ex.Message);
                 Assert.AreEqual(0, CountRows(db, "REFUSE-ME"), "Nothing may have been written.");
             });
@@ -343,7 +343,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             using var db = new AsyncHookedDbContext();
             await db.TransactionWithRollbackAsync(async () =>
             {
-                var ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                var ex = await Assert.ThrowsAsync<InvalidOperationException>(
                     () => db.SaveEntityAsync(new HookedItem { Name = "refuse-async", Net = 1m, RecordState = RecordState.Added }));
                 Assert.AreEqual("Not allowed, asynchronously.", ex.Message);
                 Assert.AreEqual(0, CountRows(db, "REFUSE-ASYNC"), "Nothing may have been written.");
