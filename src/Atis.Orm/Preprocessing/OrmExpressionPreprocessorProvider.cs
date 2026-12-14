@@ -38,9 +38,12 @@ namespace Atis.Orm.Preprocessing
             var contextualValuePreprocessor = new ContextualValueRewriterPreprocessor(model);
             var expressionMacroPreprocessor = new ExpressionMacroPreprocessor();
             var queryFilterPreprocessor = new QueryFilterPreprocessor(model);
+            var spanContainsRewriterPreprocessor = new SpanContainsRewriterPreprocessor();
 
             this.ExpressionPreprocessors.AddRange(new IExpressionPreprocessor[]
             {
+                // First: every later preprocessor then only sees the plain Enumerable.Contains shape (C# 14 span binding).
+                spanContainsRewriterPreprocessor,
                 queryVariablePreprocessor,
                 queryRootNormalizationPreprocessor,
                 expressionMacroPreprocessor,
