@@ -79,7 +79,7 @@ select top (1) a_1.StudentId as Col1
                 Id = x.StudentId,
                 Grd = queryProvider.DataSet<StudentGrade>().Where(y => y.StudentId == x.StudentId).Select(y => y.Grade).Single()
             });
-            var ex = Assert.ThrowsException<NotSupportedException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
+            var ex = Assert.Throws<NotSupportedException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
             StringAssert.Contains(ex.Message, "outermost");
         }
 
@@ -91,7 +91,7 @@ select top (1) a_1.StudentId as Col1
                 Id = x.StudentId,
                 Grd = queryProvider.DataSet<StudentGrade>().Where(y => y.StudentId == x.StudentId).Select(y => y.Grade).SingleOrDefault()
             });
-            Assert.ThrowsException<NotSupportedException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
+            Assert.Throws<NotSupportedException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
         }
     }
 }

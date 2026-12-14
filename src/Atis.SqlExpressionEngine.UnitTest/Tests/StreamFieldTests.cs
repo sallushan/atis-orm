@@ -121,7 +121,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var stream = Query(provider).StreamField(x => x.Content);
             stream.Dispose();
 
-            Assert.ThrowsException<ObjectDisposedException>(() => stream.ReadByte());
+            Assert.Throws<ObjectDisposedException>(() => stream.ReadByte());
         }
 
         // ---------------------------------------------------------------- the bytes
@@ -164,7 +164,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             using (var stream = Query(provider).StreamField(x => x.Content))
             {
-                var error = Assert.ThrowsException<NotSupportedException>(() => _ = stream.Length);
+                var error = Assert.Throws<NotSupportedException>(() => _ = stream.Length);
                 StringAssert.Contains(error.Message, "StreamField");
             }
         }
@@ -279,7 +279,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var query = new Queryable<TestEntities.Document>(new CannotStreamProvider());
 
-            var error = Assert.ThrowsException<InvalidOperationException>(
+            var error = Assert.Throws<InvalidOperationException>(
                 () => query.StreamField(x => x.Content));
 
             StringAssert.Contains(error.Message, "does not support streaming");
@@ -290,7 +290,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var provider = FakeReaderSessionProvider.WithRow(new byte[] { 1 });
 
-            Assert.ThrowsException<ArgumentException>(
+            Assert.Throws<ArgumentException>(
                 () => Query(provider).StreamField(x => x.Content.Reverse().ToArray()));
         }
 

@@ -542,7 +542,7 @@ values ('Widget', 'Tools', 'sallu')
         {
             var provider = new CapturingQueryProvider();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => CreatePersister(provider).Insert(new Product { Name = "Widget" }));
 
             StringAssert.Contains(thrown.Message, nameof(IDbCommunication));
@@ -718,7 +718,7 @@ where	(a_1.Id = 42)
                 provider,
                 new FakeDbCommunication());
 
-            var thrown = Assert.ThrowsException<NotSupportedException>(
+            var thrown = Assert.Throws<NotSupportedException>(
                 () => persister.Insert(new Ticket { Subject = "x" }));
 
             StringAssert.Contains(thrown.Message, "GetLastGeneratedKeySql");
@@ -777,7 +777,7 @@ where	(a_1.Id = 42)
             var provider = new CapturingQueryProvider();
             var product = new Product { Id = 7, Name = "Widget", ModifiedBy = "sallu" };
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => CreateNoOutputPersister(provider, new FakeDbCommunication())
                         .Update(product, optimisticConcurrency: false));
 
@@ -920,7 +920,7 @@ where	(a_1.Id = 7)
             provider.Rows.Add(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) { ["Rank"] = 1, ["VersionNo"] = 2 });
             provider.Rows.Add(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) { ["Rank"] = 1, ["VersionNo"] = 2 });
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => CreatePersister(provider, supportsOutput: true)
                         .Update(new Product { Id = 7, Name = "Widget" }, optimisticConcurrency: false));
 
@@ -978,7 +978,7 @@ where	((a_1.Id = 7) and (a_1.VersionNo = 4))
         {
             var provider = new CapturingQueryProvider();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => CreatePersister(provider, supportsOutput: true).Insert(new Product { Name = "   " }));
 
             StringAssert.Contains(thrown.Message, "Product Name");
@@ -994,7 +994,7 @@ where	((a_1.Id = 7) and (a_1.VersionNo = 4))
         {
             var provider = new CapturingQueryProvider();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => CreatePersister(provider, supportsOutput: true).Insert(new UnsettableGenerated()));
 
             StringAssert.Contains(thrown.Message, nameof(UnsettableGenerated.Serial));
@@ -1009,7 +1009,7 @@ where	((a_1.Id = 7) and (a_1.VersionNo = 4))
         {
             var provider = new CapturingQueryProvider();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => CreatePersister(provider).Insert(new Contradictory { Confused = "x" }));
 
             StringAssert.Contains(thrown.Message, nameof(DbInsertOnlyAttribute));
@@ -1058,7 +1058,7 @@ where	((a_1.Id = 7) and (a_1.VersionNo = 4))
         {
             using var context = new Atis.Orm.DataContext(new DataContextConfiguration());
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => context.SaveEntity(new Asset { ItemId = "123" }));
 
             StringAssert.Contains(thrown.Message, nameof(Record));
@@ -1334,7 +1334,7 @@ where	(a_1.Id = 42)
         {
             var provider = new CapturingQueryProvider();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => CreatePersister(provider).Insert(new BadValueObjectOwner { Id = 1 }));
 
             StringAssert.Contains(thrown.Message, "Numbering.Serial");

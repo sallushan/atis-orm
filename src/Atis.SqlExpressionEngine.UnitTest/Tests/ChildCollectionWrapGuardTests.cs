@@ -39,7 +39,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var q = employees.Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.ToList() })
                              .Where(x => x.EmployeeId != "5");
-            Assert.ThrowsException<NotSupportedException>(() => Convert(q.Expression));
+            Assert.Throws<NotSupportedException>(() => Convert(q.Expression));
         }
 
         [TestMethod]
@@ -49,7 +49,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                              .Where(x => x.EmployeeId != "5")
                              .OrderBy(x => x.EmployeeId)
                              .Take(3);
-            Assert.ThrowsException<NotSupportedException>(() => Convert(q.Expression));
+            Assert.Throws<NotSupportedException>(() => Convert(q.Expression));
         }
 
         [TestMethod]
@@ -86,7 +86,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var q = employees.Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.ToList() })
                              .Select(x => new { x.EmployeeId, x.Degrees });
-            Assert.ThrowsException<NotSupportedException>(() => Convert(q.Expression));
+            Assert.Throws<NotSupportedException>(() => Convert(q.Expression));
         }
 
         [TestMethod]
@@ -94,7 +94,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var q = employees.Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.ToList() })
                              .Select(x => new { x.EmployeeId });
-            Assert.ThrowsException<NotSupportedException>(() => Convert(q.Expression));
+            Assert.Throws<NotSupportedException>(() => Convert(q.Expression));
         }
 
         [TestMethod]
@@ -103,7 +103,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var q = employees.Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.ToList() })
                              .Take(3)
                              .OrderBy(x => x.EmployeeId);
-            Assert.ThrowsException<NotSupportedException>(() => Convert(q.Expression));
+            Assert.Throws<NotSupportedException>(() => Convert(q.Expression));
         }
 
         [TestMethod]
@@ -111,7 +111,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var q = employees.Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.ToList() })
                              .Distinct();
-            Assert.ThrowsException<NotSupportedException>(() => Convert(q.Expression));
+            Assert.Throws<NotSupportedException>(() => Convert(q.Expression));
         }
 
         [TestMethod]
@@ -131,7 +131,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 x.EmployeeId,
                 Degrees = x.NavDegrees.Select(d => new { d.Degree, Same = employees.Where(e => e.EmployeeId == d.EmployeeId).Select(e => e.NavDegrees.ToList()).ToList() }).ToList()
             });
-            Assert.ThrowsException<NotSupportedException>(() => Convert(q.Expression));
+            Assert.Throws<NotSupportedException>(() => Convert(q.Expression));
         }
     }
 }

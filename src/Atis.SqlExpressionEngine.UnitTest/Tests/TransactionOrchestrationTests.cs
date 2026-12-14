@@ -45,7 +45,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.Transaction(() => throw new InvalidOperationException("boom")));
 
             Assert.AreEqual("boom", thrown.Message, "The caller's exception must survive, not be wrapped.");
@@ -84,7 +84,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new TestCommunication();
             db.FailCommit = true;
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.Transaction(() => db.Log.Add("work")));
 
             Assert.AreEqual("commit failed", thrown.Message);
@@ -103,7 +103,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
             db.FailCommit = true;
-            Assert.ThrowsException<InvalidOperationException>(() => db.Transaction(() => { }));
+            Assert.Throws<InvalidOperationException>(() => db.Transaction(() => { }));
 
             db.FailCommit = false;
             db.Log.Clear();
@@ -118,7 +118,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
 
-            Assert.ThrowsException<ArgumentNullException>(() => db.Transaction(null));
+            Assert.Throws<ArgumentNullException>(() => db.Transaction(null));
             Assert.AreEqual(0, db.BeginCount, "Nothing should have been started.");
         }
 
@@ -169,7 +169,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.Transaction(() => db.TransactionWithSavepoint(() => throw new InvalidOperationException("boom"))));
 
             Assert.AreEqual("boom", thrown.Message);
@@ -229,7 +229,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(
+            var thrown = Assert.Throws<InvalidOperationException>(
                 () => db.TransactionWithSavepoint(() => { }));
 
             StringAssert.Contains(thrown.Message, "outer transaction");
@@ -249,7 +249,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new TestCommunication();
             db.FailRollbackToSavepoint = true;
 
-            var thrown = Assert.ThrowsException<InvalidOperationException>(() =>
+            var thrown = Assert.Throws<InvalidOperationException>(() =>
                 db.Transaction(() =>
                 {
                     try
@@ -280,13 +280,13 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new TestCommunication();
             db.FailRollbackToSavepoint = true;
 
-            Assert.ThrowsException<InvalidOperationException>(() =>
+            Assert.Throws<InvalidOperationException>(() =>
                 db.Transaction(() =>
                 {
                     try { db.TransactionWithSavepoint(() => throw new InvalidOperationException("first")); }
                     catch (AggregateException) { }
 
-                    var refused = Assert.ThrowsException<InvalidOperationException>(
+                    var refused = Assert.Throws<InvalidOperationException>(
                         () => db.TransactionWithSavepoint(() => { }));
                     StringAssert.Contains(refused.Message, "no longer be used");
                 }));
@@ -300,7 +300,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
             db.FailRollbackToSavepoint = true;
-            Assert.ThrowsException<InvalidOperationException>(() =>
+            Assert.Throws<InvalidOperationException>(() =>
                 db.Transaction(() =>
                 {
                     try { db.TransactionWithSavepoint(() => throw new InvalidOperationException("x")); }
@@ -337,7 +337,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
 
-            var thrown = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => db.TransactionAsync(() => throw new InvalidOperationException("boom")));
 
             Assert.AreEqual("boom", thrown.Message);
@@ -352,7 +352,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new TestCommunication();
             db.FailCommit = true;
 
-            var thrown = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => db.TransactionAsync(() => Task.CompletedTask));
 
             Assert.AreEqual("commit failed", thrown.Message);
@@ -451,7 +451,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new TestCommunication();
             db.FailRollbackToSavepoint = true;
 
-            var thrown = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() =>
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 db.TransactionAsync(async () =>
                 {
                     try
@@ -477,7 +477,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
 
-            var thrown = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => db.TransactionWithSavepointAsync(() => Task.CompletedTask));
 
             StringAssert.Contains(thrown.Message, "outer transaction");
@@ -488,7 +488,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var db = new TestCommunication();
 
-            await Assert.ThrowsExceptionAsync<ArgumentNullException>(() => db.TransactionAsync(null));
+            await Assert.ThrowsAsync<ArgumentNullException>(() => db.TransactionAsync(null));
             Assert.AreEqual(0, db.BeginCount);
         }
 

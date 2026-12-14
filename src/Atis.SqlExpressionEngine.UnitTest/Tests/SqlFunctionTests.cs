@@ -86,7 +86,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Template_refuses_argument_number_the_method_does_not_have()
         {
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => SqlFunctionTemplate.Parse("f({2})", 2, "F"));
+            var ex = Assert.Throws<InvalidOperationException>(() => SqlFunctionTemplate.Parse("f({2})", 2, "F"));
             StringAssert.Contains(ex.Message, "argument 2");
         }
 
@@ -148,7 +148,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var students = new Queryable<Student>(queryProvider);
             var length = 20;
             var q = students.Select(x => new { C1 = SqlServerFunctions.CastToVarchar(x.Age, length) });
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => TranslateForSqlServer(q.Expression));
+            var ex = Assert.Throws<InvalidOperationException>(() => TranslateForSqlServer(q.Expression));
             StringAssert.Contains(ex.Message, "written into the SQL text");
         }
 
@@ -400,7 +400,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var employees = new Queryable<Employee>(queryProvider);
             var q = employees.Select(x => new { A = Sql.LastValue(x.Name, Sql.Over().OrderBy(x.Name).Range(WindowFrameBound.Preceding, 2, WindowFrameBound.CurrentRow)) });
-            var ex = Assert.ThrowsException<System.NotSupportedException>(() => TranslateForSqlServer(q.Expression));
+            var ex = Assert.Throws<System.NotSupportedException>(() => TranslateForSqlServer(q.Expression));
             StringAssert.Contains(ex.Message, "RANGE");
         }
 
@@ -410,7 +410,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var employees = new Queryable<Employee>(queryProvider);
             var count = 2;
             var q = employees.Select(x => new { A = Sql.LastValue(x.Name, Sql.Over().OrderBy(x.Name).Rows(WindowFrameBound.Preceding, count)) });
-            var ex = Assert.ThrowsException<System.InvalidOperationException>(() => TranslateForSqlServer(q.Expression));
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TranslateForSqlServer(q.Expression));
             StringAssert.Contains(ex.Message, "written in the query");
         }
 
@@ -419,7 +419,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var employees = new Queryable<Employee>(queryProvider);
             var q = employees.Select(x => new { A = Sql.LastValue(x.Name, Sql.Over().OrderBy(x.Name).Rows(WindowFrameBound.UnboundedPreceding).Range(WindowFrameBound.UnboundedPreceding)) });
-            var ex = Assert.ThrowsException<System.InvalidOperationException>(() => TranslateForSqlServer(q.Expression));
+            var ex = Assert.Throws<System.InvalidOperationException>(() => TranslateForSqlServer(q.Expression));
             StringAssert.Contains(ex.Message, "only one frame");
         }
 
@@ -428,15 +428,15 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var rows = Atis.Orm.Functions.SqlWindowFrameMode.Rows;
             // Preceding / Following need a count, the others take none.
-            Assert.ThrowsException<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Preceding, null));
-            Assert.ThrowsException<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.CurrentRow, 1));
-            Assert.ThrowsException<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Preceding, -1));
+            Assert.Throws<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Preceding, null));
+            Assert.Throws<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.CurrentRow, 1));
+            Assert.Throws<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Preceding, -1));
             // Direction: the start cannot come after the end.
-            Assert.ThrowsException<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.CurrentRow, null, WindowFrameBound.UnboundedPreceding, null));
-            Assert.ThrowsException<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Following, 1, WindowFrameBound.CurrentRow, null));
-            Assert.ThrowsException<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.UnboundedFollowing, null, WindowFrameBound.UnboundedFollowing, null));
+            Assert.Throws<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.CurrentRow, null, WindowFrameBound.UnboundedPreceding, null));
+            Assert.Throws<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Following, 1, WindowFrameBound.CurrentRow, null));
+            Assert.Throws<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.UnboundedFollowing, null, WindowFrameBound.UnboundedFollowing, null));
             // A single bound is the start and the end is the current row, so it cannot look forward.
-            Assert.ThrowsException<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Following, 1, null, null));
+            Assert.Throws<System.InvalidOperationException>(() => new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Following, 1, null, null));
             // Valid ones.
             new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.Preceding, 2, WindowFrameBound.Preceding, 1);
             new Atis.Orm.Functions.SqlWindowFrame(rows, WindowFrameBound.CurrentRow, null, WindowFrameBound.UnboundedFollowing, null);
@@ -516,7 +516,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var employees = new Queryable<Employee>(queryProvider);
             var q = employees.Select(x => new { Sd = SqlServerFunctions.Stdev(((IGrouping<string, Employee>)null).SelectField(y => y.Name.Length)) });
-            Assert.ThrowsException<System.InvalidOperationException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
+            Assert.Throws<System.InvalidOperationException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
         }
 
         #region Math
@@ -586,19 +586,19 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var students = new Queryable<Student>(queryProvider);
 
             var plain = students.Select(x => new { R = Math.Round((double)x.Age.Value) });
-            var plainError = Assert.ThrowsException<NotSupportedException>(() => TranslateForSqlServer(plain.Expression));
+            var plainError = Assert.Throws<NotSupportedException>(() => TranslateForSqlServer(plain.Expression));
             StringAssert.Contains(plainError.Message, "AwayFromZero");
 
             var digits = students.Select(x => new { R = Math.Round((decimal)x.Age.Value, 2) });
-            Assert.ThrowsException<NotSupportedException>(() => TranslateForSqlServer(digits.Expression));
+            Assert.Throws<NotSupportedException>(() => TranslateForSqlServer(digits.Expression));
 
             var toEven = students.Select(x => new { R = Math.Round((double)x.Age.Value, 2, MidpointRounding.ToEven) });
-            var toEvenError = Assert.ThrowsException<NotSupportedException>(() => TranslateForSqlServer(toEven.Expression));
+            var toEvenError = Assert.Throws<NotSupportedException>(() => TranslateForSqlServer(toEven.Expression));
             StringAssert.Contains(toEvenError.Message, "AwayFromZero");
 
             var mode = MidpointRounding.AwayFromZero;
             var variable = students.Select(x => new { R = Math.Round((double)x.Age.Value, 2, mode) });
-            Assert.ThrowsException<InvalidOperationException>(() => TranslateForSqlServer(variable.Expression));
+            Assert.Throws<InvalidOperationException>(() => TranslateForSqlServer(variable.Expression));
         }
 
         [TestMethod]
@@ -632,8 +632,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Marker_methods_cannot_be_called_directly()
         {
-            Assert.ThrowsException<Atis.SqlExpressionEngine.Exceptions.DirectCallNotSupportedException>(() => Sql.Over());
-            Assert.ThrowsException<Atis.SqlExpressionEngine.Exceptions.DirectCallNotSupportedException>(() => SqlServerFunctions.Len("a"));
+            Assert.Throws<Atis.SqlExpressionEngine.Exceptions.DirectCallNotSupportedException>(() => Sql.Over());
+            Assert.Throws<Atis.SqlExpressionEngine.Exceptions.DirectCallNotSupportedException>(() => SqlServerFunctions.Len("a"));
         }
 
         #endregion

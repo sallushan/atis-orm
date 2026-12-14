@@ -94,7 +94,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         public void A_filter_that_would_freeze_a_value_stops_the_context_when_the_model_is_built()
         {
             using var db = new FrozenContext();
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => db.Touch());
+            var ex = Assert.Throws<InvalidOperationException>(() => db.Touch());
             StringAssert.Contains(ex.ToString(), "captured variable");
         }
     }

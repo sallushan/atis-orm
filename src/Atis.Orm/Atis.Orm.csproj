@@ -1,11 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<!-- netstandard2.0 keeps .NET Framework / older .NET Core reach; net8.0 activates the real
+		<!-- netstandard2.0 keeps .NET Framework / older .NET Core reach; net10.0 activates the real
 		     CloseAsync/DisposeAsync paths (see the NETCOREAPP3_0_OR_GREATER blocks in DbCommunicationBase
 		     and DbAsyncEnumerator) and lets Atis.Orm.SqlServer bind Microsoft.Data.SqlClient 6.x. -->
 		<EnableNETAnalyzers>true</EnableNETAnalyzers>
-		<TargetFrameworks>netstandard2.0;net8.0</TargetFrameworks>
+		<TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
 		<Title>Atis ORM</Title>
 		<Version>1.0.0</Version>
 		<Authors>AT Integrated Systems</Authors>
@@ -33,7 +33,7 @@
 	  <PackageReference Include="Atzonix.DependencyInjection" Version="2.1.0" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
-	  <!-- IAsyncEnumerable/IAsyncDisposable are in the BCL from net8.0 onwards. Kept in step with the
+	  <!-- IAsyncEnumerable/IAsyncDisposable are in the BCL from net10.0 onwards. Kept in step with the
 	       Microsoft.Extensions.DependencyInjection that Atzonix.DependencyInjection floors, which depends
 	       on this package on netstandard2.0 and would otherwise resolve as a downgrade. -->
 	  <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.10" />

@@ -43,7 +43,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             // a provider that forgets to override the pass finds out immediately.
             var renderer = new CommandRenderer(new SqlDbParameterFactory(new SqlDbParameterNameGenerator()));
 
-            Assert.ThrowsException<NotSupportedException>(
+            Assert.Throws<NotSupportedException>(
                 () => renderer.Render(new ICommandFragment[] { new TableHintCommandFragment("nolock") }, p => p.InitialValue));
         }
 
@@ -55,7 +55,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var fragments = new ICommandFragment[] { new TextCommandFragment("select 1") };
 
             Assert.AreEqual("select 1", pass.Render(fragments).Sql);
-            Assert.ThrowsException<InvalidOperationException>(() => pass.Render(fragments));
+            Assert.Throws<InvalidOperationException>(() => pass.Render(fragments));
         }
 
         // A provider's own fragment type: structure only, no rendering policy, like every built-in one.

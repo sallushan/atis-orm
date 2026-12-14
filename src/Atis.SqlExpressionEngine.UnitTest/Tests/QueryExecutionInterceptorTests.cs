@@ -111,7 +111,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             using var db = new InterceptedDbContext();
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(
+            var ex = Assert.Throws<InvalidOperationException>(
                 () => db.CreateQuery<InterceptedItem>().ToList());
             Assert.AreEqual("Every query must be filtered.", ex.Message);
 
@@ -127,7 +127,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             for (var i = 0; i < 3; i++)
             {
-                Assert.ThrowsException<InvalidOperationException>(
+                Assert.Throws<InvalidOperationException>(
                     () => db.CreateQuery<InterceptedItem>().ToList());
             }
         }
@@ -141,7 +141,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             await db.CreateQuery<InterceptedItem>().Where(x => x.Id == id).ToListAsync();
             Assert.AreEqual(1, Seen.Count(x => x == "where-check"));
 
-            await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            await Assert.ThrowsAsync<InvalidOperationException>(
                 () => db.CreateQuery<InterceptedItem>().ToListAsync());
         }
 
@@ -155,7 +155,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             CollectionAssert.AreEqual(new[] { "where-check", "second" }, Seen.ToArray());
 
             lock (Seen) Seen.Clear();
-            Assert.ThrowsException<InvalidOperationException>(() => db.CreateQuery<InterceptedItem>().ToList());
+            Assert.Throws<InvalidOperationException>(() => db.CreateQuery<InterceptedItem>().ToList());
             CollectionAssert.AreEqual(new[] { "where-check" }, Seen.ToArray(), "The second must not run once the first refused.");
         }
 
@@ -295,7 +295,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 Assert.AreEqual(1, changed);
 
                 // Touches both: refused as a whole, so nothing changes, not even the open row.
-                var ex = Assert.ThrowsException<InvalidOperationException>(
+                var ex = Assert.Throws<InvalidOperationException>(
                     () => db.CreateQuery<InterceptedItem>().Update(x => new InterceptedItem { Name = "everything" }, x => x.Name.EndsWith("-1") || x.Name == "open-2"));
                 Assert.AreEqual("A frozen item cannot be changed.", ex.Message);
                 Assert.AreEqual(1, db.CreateQuery<InterceptedItem>().Where(x => x.Name == "open-2").Count(), "The refused update must not have run at all.");
@@ -312,7 +312,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "frozen-9" });
                 db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "open-9" });
 
-                Assert.ThrowsException<InvalidOperationException>(
+                Assert.Throws<InvalidOperationException>(
                     () => db.CreateQuery<InterceptedItem>().Delete(x => x.Name.EndsWith("-9")));
 
                 Assert.AreEqual(1, db.CreateQuery<InterceptedItem>().Delete(x => x.Name == "open-9"));
@@ -585,7 +585,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 Assert.AreEqual(1, changed);
 
                 var pending = db.CreateQuery<InterceptedItem>().UpdateAsync(x => new InterceptedItem { Name = "everything" }, x => x.Name.EndsWith("-a1") || x.Name == "open-a2");
-                var ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => pending);
+                var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => pending);
                 Assert.AreEqual("A frozen item cannot be changed.", ex.Message);
 
                 var stillThere = await db.CreateQuery<InterceptedItem>().Where(x => x.Name == "open-a2").ToListAsync();
@@ -600,7 +600,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             db.TransactionWithRollback(() =>
             {
                 db.CreateQuery<InterceptedItem>().Insert(() => new InterceptedItem { Name = "frozen-s1" });
-                Assert.ThrowsException<InvalidOperationException>(
+                Assert.Throws<InvalidOperationException>(
                     () => db.CreateQuery<InterceptedItem>().Delete(x => x.Name == "frozen-s1"));
             });
         }

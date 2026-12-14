@@ -86,7 +86,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             Expression<Func<IQueryable<Asset>>> query = () => assets.Where(x => x.SerialNumber == serial);
             var sqlExpression = ConvertExpressionToSqlExpression(query.Body, out _);
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(
+            var ex = Assert.Throws<InvalidOperationException>(
                 () => new RecursivelyTranslatingTranslator().Translate(sqlExpression));
 
             StringAssert.Contains(ex.Message, "while a translation was already in progress");

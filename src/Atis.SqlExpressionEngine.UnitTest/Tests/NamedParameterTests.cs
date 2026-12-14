@@ -119,7 +119,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                                 Expression.LessThanOrEqual(id, SqlParam.Create("bound", 9))),
                             x);
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(
+            var ex = Assert.Throws<InvalidOperationException>(
                         () => NewExtractor().ExtractVariableValuesByIdentity(tree));
             StringAssert.Contains(ex.Message, "'bound'", "The message must name the duplicated parameter.");
         }
@@ -146,7 +146,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Validator_rejects_one_name_carrying_two_values()
         {
-            var ex = Assert.ThrowsException<InvalidOperationException>(
+            var ex = Assert.Throws<InvalidOperationException>(
                         () => NamedParameterValidator.Validate(BetweenPredicate(5, 9)));
 
             StringAssert.Contains(ex.Message, "'bound'", "The message must name the duplicated parameter.");
@@ -184,12 +184,12 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             // The point of validating at compile time. Before this check the first run SUCCEEDED — each node
             // kept its own translation-time value, so the SQL was right and the rows were right — and only
             // the second, cache-served run threw. A bug that passes every test and fails after warm-up.
-            var first = Assert.ThrowsException<InvalidOperationException>(() => EmployeeIdsBetween(dbc, 5, 9));
+            var first = Assert.Throws<InvalidOperationException>(() => EmployeeIdsBetween(dbc, 5, 9));
             StringAssert.Contains(first.Message, "'bound'");
 
             // And it stays broken rather than becoming a one-off: nothing was cached, so the next run fails
             // identically.
-            var second = Assert.ThrowsException<InvalidOperationException>(() => EmployeeIdsBetween(dbc, 5, 9));
+            var second = Assert.Throws<InvalidOperationException>(() => EmployeeIdsBetween(dbc, 5, 9));
             StringAssert.Contains(second.Message, "'bound'");
         }
 
@@ -209,7 +209,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         public void Node_rejects_a_blank_name()
         {
             // The name is the identity; without one the value could only be bound positionally.
-            Assert.ThrowsException<ArgumentException>(() => SqlParam.Create("   ", 1));
+            Assert.Throws<ArgumentException>(() => SqlParam.Create("   ", 1));
         }
 
         [TestMethod]

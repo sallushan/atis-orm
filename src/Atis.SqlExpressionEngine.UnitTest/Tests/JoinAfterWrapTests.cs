@@ -69,7 +69,7 @@ from (
                 })
                 .Take(5)
                 .LeftJoin(x => x.sg, j => j.s.StudentId == j.sg.StudentId);
-            var ex = Assert.ThrowsException<InvalidCastException>(() => Test("left join after take", q.Expression, ""));
+            var ex = Assert.Throws<InvalidCastException>(() => Test("left join after take", q.Expression, ""));
             StringAssert.Contains(ex.Message, "data source selection in the join method must be a data source");
         }
     }

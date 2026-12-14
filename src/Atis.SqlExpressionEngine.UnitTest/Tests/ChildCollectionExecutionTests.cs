@@ -224,7 +224,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                                   Skills = skills.Where(s => s.EmployeeId == e.EmployeeId)
                               });
 
-                var exception = Assert.ThrowsException<NotSupportedException>(() => query.ToList());
+                var exception = Assert.Throws<NotSupportedException>(() => query.ToList());
                 StringAssert.Contains(exception.Message, "ToList()");
             });
         }
@@ -364,7 +364,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                       })
                       .Where(x => x.FirstName == "A");
 
-            var ex = Assert.ThrowsException<NotSupportedException>(() => q.ToList());
+            var ex = Assert.Throws<NotSupportedException>(() => q.ToList());
 
             StringAssert.Contains(ex.Message, "last Select");
             StringAssert.Contains(ex.Message, "followed by 'Where'");

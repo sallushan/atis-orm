@@ -51,14 +51,14 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Missing_holder_is_reported_not_ignored()
         {
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => Run(y => Broken(y)));
+            var ex = Assert.Throws<InvalidOperationException>(() => Run(y => Broken(y)));
             StringAssert.Contains(ex.Message, "DoesNotExist");
         }
 
         [TestMethod]
         public void Holder_that_is_not_a_lambda_is_reported()
         {
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => Run(y => WrongHolder(y)));
+            var ex = Assert.Throws<InvalidOperationException>(() => Run(y => WrongHolder(y)));
             StringAssert.Contains(ex.Message, "LambdaExpression");
         }
     }

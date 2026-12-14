@@ -195,7 +195,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             db.TransactionWithRollback(() =>
             {
-                Assert.ThrowsException<InvalidOperationException>(() => db.SaveEntity(NewItem("forbidden")));
+                Assert.Throws<InvalidOperationException>(() => db.SaveEntity(NewItem("forbidden")));
                 var id = "forbidden";
                 Assert.AreEqual(0, db.CreateQuery<EntitySaveHookTests.HookedItem>().Where(x => x.Name == id).Count());
             });
@@ -273,7 +273,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             {
                 var id = -1;
                 db.CreateQuery<QueryExecutionInterceptorTests.InterceptedItem>().Where(x => x.Id == id).ToList();
-                Assert.ThrowsException<InvalidOperationException>(
+                Assert.Throws<InvalidOperationException>(
                     () => db.CreateQuery<QueryExecutionInterceptorTests.InterceptedItem>().Delete(x => x.Id == -1));
             });
 

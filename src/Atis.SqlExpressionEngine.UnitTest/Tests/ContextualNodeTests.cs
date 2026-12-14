@@ -60,7 +60,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Node_rejects_a_blank_key()
         {
-            Assert.ThrowsException<ArgumentException>(() => SqlContext.Create<int>("  "));
+            Assert.Throws<ArgumentException>(() => SqlContext.Create<int>("  "));
         }
 
         [TestMethod]
@@ -144,7 +144,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             using var dbc = new OrmDbContext();
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => EmployeeIdsAtLeast(dbc, "NeverSet"));
+            var ex = Assert.Throws<InvalidOperationException>(() => EmployeeIdsAtLeast(dbc, "NeverSet"));
             StringAssert.Contains(ex.Message, "'NeverSet'");
         }
 
@@ -281,7 +281,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var key = "MinEmployeeId";
             Expression<Func<TestEntities.Employee, bool>> predicate = x => x.EmployeeId >= SqlContext.Get<int>(key);
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(
+            var ex = Assert.Throws<InvalidOperationException>(
                         () => new Atis.SqlExpressionEngine.Preprocessors.ContextualValueRewriterPreprocessor(new NoContextualMembers()).Preprocess(predicate));
             StringAssert.Contains(ex.Message, "literal");
         }

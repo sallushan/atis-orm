@@ -156,7 +156,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var model = NewModel();
             var request = new RequestInfo();
             Add<Document>(model, d => d.TenantId == request.TenantId);
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => new QueryFilterResolver(model));
+            var ex = Assert.Throws<InvalidOperationException>(() => new QueryFilterResolver(model));
             StringAssert.Contains(ex.Message, "captured variable");
             StringAssert.Contains(ex.Message, "Document");
         }
@@ -167,7 +167,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var model = NewModel();
             var tenant = 7;
             Add<Document>(model, d => d.TenantId == tenant);
-            Assert.ThrowsException<InvalidOperationException>(() => new QueryFilterResolver(model));
+            Assert.Throws<InvalidOperationException>(() => new QueryFilterResolver(model));
         }
 
         [TestMethod]
@@ -175,7 +175,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var model = NewModel();
             Add<Audited>(model, a => a.CreatedOn < DateTime.UtcNow);
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => new QueryFilterResolver(model));
+            var ex = Assert.Throws<InvalidOperationException>(() => new QueryFilterResolver(model));
             StringAssert.Contains(ex.Message, "static value");
         }
 
@@ -184,7 +184,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var refused = NewModel();
             Add<Document>(refused, d => d.TenantId == Holder.Mutable);
-            Assert.ThrowsException<InvalidOperationException>(() => new QueryFilterResolver(refused));
+            Assert.Throws<InvalidOperationException>(() => new QueryFilterResolver(refused));
 
             var fine = NewModel();
             Add<Document>(fine, d => d.TenantId == Holder.Limit);

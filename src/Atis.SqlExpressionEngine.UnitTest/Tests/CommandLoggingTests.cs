@@ -222,7 +222,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             using var db = new LoggedDbContext(factory);
 
             // The test project runs on net8.0, where the default client is Microsoft.Data.SqlClient.
-            var thrown = Assert.ThrowsException<Microsoft.Data.SqlClient.SqlException>(
+            var thrown = Assert.Throws<Microsoft.Data.SqlClient.SqlException>(
                 () => db.ExecuteNonQuery("select * from NoSuchTable_xyz"));
             Assert.IsInstanceOfType(thrown, typeof(System.Data.Common.DbException));
 

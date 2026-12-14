@@ -34,7 +34,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var department = "HR";
             var expression = new Queryable<Employee>(new QueryProvider()).Where(x => x.Department == department).Expression;
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => compiler.Compile(expression));
+            var ex = Assert.Throws<InvalidOperationException>(() => compiler.Compile(expression));
 
             Assert.AreEqual("boom", ex.Message, "The original exception must surface unchanged.");
             Assert.AreEqual(1, logger.Entries.Count);
@@ -52,7 +52,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var compiler = CreateCompiler(new ThrowingElementFactoryBuilder(), logger: null);
             var expression = new Queryable<Employee>(new QueryProvider()).Where(x => x.Department == "HR").Expression;
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => compiler.Compile(expression));
+            var ex = Assert.Throws<InvalidOperationException>(() => compiler.Compile(expression));
             Assert.AreEqual("boom", ex.Message);
         }
 

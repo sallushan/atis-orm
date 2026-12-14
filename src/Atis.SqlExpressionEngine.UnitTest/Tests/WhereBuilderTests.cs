@@ -426,7 +426,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var employees = new Queryable<Employee>(this.queryProvider);
             var q = employees.Where(x => WhereBuilder.In(x.Department, WhereBuilder.Delimited(departments, "")));
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => this.TranslateWithSqlServer(q.Expression));
+            var ex = Assert.Throws<InvalidOperationException>(() => this.TranslateWithSqlServer(q.Expression));
 
             StringAssert.Contains(ex.Message, "must not be empty");
         }
@@ -460,7 +460,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var employees = new Queryable<Employee>(this.queryProvider);
             var q = employees.Where(x => WhereBuilder.In(x.Department, WhereBuilder.Delimited(departments, delimiter)));
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => this.TranslateWithSqlServer(q.Expression));
+            var ex = Assert.Throws<InvalidOperationException>(() => this.TranslateWithSqlServer(q.Expression));
 
             StringAssert.Contains(ex.Message, "written as a literal string");
         }
@@ -487,7 +487,7 @@ select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.D
         [TestMethod]
         public void Calling_Delimited_directly_throws()
         {
-            var ex = Assert.ThrowsException<DirectCallNotSupportedException>(() => WhereBuilder.Delimited("a,b"));
+            var ex = Assert.Throws<DirectCallNotSupportedException>(() => WhereBuilder.Delimited("a,b"));
 
             Assert.AreEqual($"{nameof(WhereBuilder)}.{nameof(WhereBuilder.Delimited)}", ex.MethodName);
         }
@@ -566,7 +566,7 @@ select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.D
             var employees = new Queryable<Employee>(this.queryProvider);
             var q = employees.Where(x => WhereBuilder.Equal(WhereBuilder.Equal(x.Department, department), flag));
 
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => this.TranslateWithSqlServer(q.Expression));
+            var ex = Assert.Throws<InvalidOperationException>(() => this.TranslateWithSqlServer(q.Expression));
 
             StringAssert.Contains(ex.Message, "cannot contain another optional term");
         }
@@ -577,7 +577,7 @@ select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.D
             // The methods are markers rewritten before they run. Calling one in memory - which is exactly what
             // list.AsQueryable().Where(sameLambda) does - reaches the body, and it must say so rather than
             // silently returning a value that disagrees with the SQL path.
-            var ex = Assert.ThrowsException<DirectCallNotSupportedException>(() => WhereBuilder.Equal("a", "b"));
+            var ex = Assert.Throws<DirectCallNotSupportedException>(() => WhereBuilder.Equal("a", "b"));
 
             Assert.AreEqual($"{nameof(WhereBuilder)}.{nameof(WhereBuilder.Equal)}", ex.MethodName);
             StringAssert.Contains(ex.Message, "marker method");

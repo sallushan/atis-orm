@@ -48,8 +48,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             using (var reader = ReaderOfOneRow(1))
             {
-                Assert.ThrowsException<ArgumentNullException>(() => ChildCollections.ReadKeyValues(null, new[] { 0 }));
-                Assert.ThrowsException<ArgumentNullException>(() => ChildCollections.ReadKeyValues(reader, null));
+                Assert.Throws<ArgumentNullException>(() => ChildCollections.ReadKeyValues(null, new[] { 0 }));
+                Assert.Throws<ArgumentNullException>(() => ChildCollections.ReadKeyValues(reader, null));
             }
         }
 
@@ -108,8 +108,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void MakeKey_rejects_null_arguments()
         {
-            Assert.ThrowsException<ArgumentNullException>(() => ChildCollections.MakeKey(null, new[] { 0 }));
-            Assert.ThrowsException<ArgumentNullException>(() => ChildCollections.MakeKey(new object[0], null));
+            Assert.Throws<ArgumentNullException>(() => ChildCollections.MakeKey(null, new[] { 0 }));
+            Assert.Throws<ArgumentNullException>(() => ChildCollections.MakeKey(new object[0], null));
         }
 
         // Add / GetList / GetArray ------------------------------------------------------------------------------------
@@ -204,7 +204,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Add_rejects_a_null_row()
         {
-            Assert.ThrowsException<ArgumentNullException>(() => new ChildCollections(1).Add(0, null));
+            Assert.Throws<ArgumentNullException>(() => new ChildCollections(1).Add(0, null));
         }
 
         [TestMethod]

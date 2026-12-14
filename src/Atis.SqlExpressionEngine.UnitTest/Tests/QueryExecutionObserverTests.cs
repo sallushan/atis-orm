@@ -297,7 +297,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             using var db = new ObservedDbContext();
 
-            Assert.ThrowsException<Microsoft.Data.SqlClient.SqlException>(
+            Assert.Throws<Microsoft.Data.SqlClient.SqlException>(
                 () => db.CreateQuery<MissingTableItem>().ToList());
 
             var info = Snapshot().Single();
@@ -323,7 +323,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             using var db = new RefusingObservedDbContext();
 
-            Assert.ThrowsException<InvalidOperationException>(() => db.CreateQuery<ObservedItem>().ToList());
+            Assert.Throws<InvalidOperationException>(() => db.CreateQuery<ObservedItem>().ToList());
 
             Assert.AreEqual(0, Snapshot().Count);
         }

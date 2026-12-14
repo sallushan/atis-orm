@@ -197,7 +197,7 @@ from (
             // Employee has no primary key in the test model, so nothing can make its Top repeatable
             var q = employees.Take(5).Select(x => new { x.Name, Degrees = x.NavDegrees.ToList() });
 
-            var exception = Assert.ThrowsException<NotSupportedException>(() => Split(q.Expression));
+            var exception = Assert.Throws<NotSupportedException>(() => Split(q.Expression));
             StringAssert.Contains(exception.Message, "OrderBy");
         }
 

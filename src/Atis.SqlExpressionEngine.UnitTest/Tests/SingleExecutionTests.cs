@@ -58,7 +58,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new OrmDbContext();
             db.TransactionWithRollback(() =>
             {
-                var ex = Assert.ThrowsException<InvalidOperationException>(() => Marked(db).Single());
+                var ex = Assert.Throws<InvalidOperationException>(() => Marked(db).Single());
                 StringAssert.Contains(ex.Message, "no elements");
             });
         }
@@ -71,7 +71,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             {
                 Seed(db, "Ann");
                 Seed(db, "Bob");
-                var ex = Assert.ThrowsException<InvalidOperationException>(() => Marked(db).Single());
+                var ex = Assert.Throws<InvalidOperationException>(() => Marked(db).Single());
                 StringAssert.Contains(ex.Message, "more than one");
             });
         }
@@ -89,7 +89,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 Assert.AreEqual("Ann", Marked(db).SingleOrDefault().FirstName);
 
                 Seed(db, "Bob");
-                var ex = Assert.ThrowsException<InvalidOperationException>(() => Marked(db).SingleOrDefault());
+                var ex = Assert.Throws<InvalidOperationException>(() => Marked(db).SingleOrDefault());
                 StringAssert.Contains(ex.Message, "more than one");
             });
         }
@@ -124,7 +124,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
                 Assert.AreEqual("Ann", Run("Ann"));
                 Assert.AreEqual("Bob", Run("Bob"));
-                Assert.ThrowsException<InvalidOperationException>(() => Run("Nobody"));
+                Assert.Throws<InvalidOperationException>(() => Run("Nobody"));
             });
         }
 
@@ -138,10 +138,10 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 Seed(db, "Bob");
 
                 Assert.IsNotNull(Marked(db).First());
-                Assert.ThrowsException<InvalidOperationException>(() => Marked(db).Single());
+                Assert.Throws<InvalidOperationException>(() => Marked(db).Single());
                 Assert.IsNotNull(Marked(db).First(), "First still works after a Single ran");
                 Assert.IsNotNull(Marked(db).FirstOrDefault());
-                Assert.ThrowsException<InvalidOperationException>(() => Marked(db).SingleOrDefault());
+                Assert.Throws<InvalidOperationException>(() => Marked(db).SingleOrDefault());
             });
         }
 
@@ -154,15 +154,15 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             await db.TransactionWithRollbackAsync(async () =>
             {
                 Assert.IsNull(await Marked(db).SingleOrDefaultAsync());
-                await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => Marked(db).SingleAsync());
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Marked(db).SingleAsync());
 
                 Seed(db, "Ann");
                 Assert.AreEqual("Ann", (await Marked(db).SingleAsync()).FirstName);
                 Assert.AreEqual("Ann", (await Marked(db).SingleOrDefaultAsync()).FirstName);
 
                 Seed(db, "Bob");
-                await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => Marked(db).SingleAsync());
-                await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => Marked(db).SingleOrDefaultAsync());
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Marked(db).SingleAsync());
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Marked(db).SingleOrDefaultAsync());
             });
         }
 
@@ -208,7 +208,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new OrmDbContext();
             db.TransactionWithRollback(() =>
             {
-                var ex = Assert.ThrowsException<InvalidOperationException>(() => Marked(db).First());
+                var ex = Assert.Throws<InvalidOperationException>(() => Marked(db).First());
                 StringAssert.Contains(ex.Message, "no elements");
                 Assert.IsNull(Marked(db).FirstOrDefault(), "FirstOrDefault still gives default");
 
@@ -225,7 +225,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new OrmDbContext();
             await db.TransactionWithRollbackAsync(async () =>
             {
-                await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => Marked(db).FirstAsync());
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Marked(db).FirstAsync());
 
                 Seed(db, "Ann");
                 Seed(db, "Bob");
@@ -245,11 +245,11 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var db = new OrmDbContext();
             var skills = db.CreateQuery<TestEntities.EmployeeSkill>();
 
-            var single = Assert.ThrowsException<NotSupportedException>(() =>
+            var single = Assert.Throws<NotSupportedException>(() =>
                 Marked(db).Select(e => new { e.FirstName, Skill = skills.Where(s => s.EmployeeId == e.EmployeeId).Select(s => s.SkillName).Single() }).ToList());
             StringAssert.Contains(single.Message, "FirstOrDefault");
 
-            Assert.ThrowsException<NotSupportedException>(() =>
+            Assert.Throws<NotSupportedException>(() =>
                 Marked(db).Select(e => new { e.FirstName, Skill = skills.Where(s => s.EmployeeId == e.EmployeeId).Select(s => s.SkillName).SingleOrDefault() }).ToList());
         }
     }

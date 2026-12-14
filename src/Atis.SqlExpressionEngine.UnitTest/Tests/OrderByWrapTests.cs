@@ -24,7 +24,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
         private NotSupportedException Refused(System.Linq.Expressions.Expression queryExpression)
         {
-            return Assert.ThrowsException<NotSupportedException>(() => this.ConvertExpressionToSqlExpression(queryExpression, out _));
+            return Assert.Throws<NotSupportedException>(() => this.ConvertExpressionToSqlExpression(queryExpression, out _));
         }
 
         // ---- refused: OrderBy, then something that wraps ----
