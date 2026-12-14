@@ -34,8 +34,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         private static ExpressionVariableValuesExtractor NewExtractor()
             => new ExpressionVariableValuesExtractor(new ExpressionEvaluator(), new VariableIdentityProvider());
 
-        private static int CacheKeyOf(Expression expression)
-            => ExpressionEqualityComparer.Instance.GetHashCode(expression);
+        private static string CacheKeyOf(Expression expression)
+            => (string)new ExpressionCacheKeyProvider().GetCacheKey(expression);
 
         // --- Cache key ------------------------------------------------------------------------------------
         // The compiled-query cache is keyed on this hash alone (ExpressionCacheKeyProvider returns it, and
@@ -365,15 +365,11 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         }
 
         /// <summary>
-        ///     Number of entries in the shared compiled-query cache. Read by reflection because the cache
-        ///     deliberately exposes only Add/TryGet; the count is a test concern, not an API one.
+        ///     Number of entries in the shared compiled-query cache.
         /// </summary>
         private static int CachedQueryCount(OrmDbContext dbc)
         {
-            var provider = dbc.GetService<ICompiledQueryCacheProvider>();
-            var field = typeof(CompiledQueryCacheProvider).GetField("_cache", BindingFlags.Instance | BindingFlags.NonPublic);
-            var cache = (ConcurrentDictionary<object, ICompiledQuery>)field.GetValue(provider);
-            return cache.Count;
+            return ((CompiledQueryCacheProvider)dbc.GetService<ICompiledQueryCacheProvider>()).Count;
         }
     }
 }

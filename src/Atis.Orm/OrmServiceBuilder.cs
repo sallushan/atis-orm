@@ -49,6 +49,7 @@ namespace Atis.Orm
                 { typeof(IEntityCrudMetadataFactory),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
                 { typeof(IExpressionCacheKeyProvider),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
                 { typeof(ICompiledQueryCacheProvider),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
+                { typeof(CompiledQueryCacheOptions),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
                 { typeof(ISqlDataTypeFactory),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
                 { typeof(ISqlExpressionFactory),    new ServiceCharacteristic(ServiceLifetime.Singleton) },
                 // The store is the singleton; the model itself is scoped and comes out of
@@ -141,7 +142,12 @@ namespace Atis.Orm
             this.TryAdd<IEntityMetadataBuilder, EntityMetadataBuilder>();
             this.TryAdd<IEntityCrudMetadataFactory, EntityCrudMetadataFactory>();
             this.TryAdd<IExpressionCacheKeyProvider, ExpressionCacheKeyProvider>();
-            this.TryAdd<ICompiledQueryCacheProvider, CompiledQueryCacheProvider>();
+            // Defaults: 24 hours idle, 10,000 entries. A consumer extension that wants other limits registers its own
+            // CompiledQueryCacheOptions before this runs (TryAdd keeps the first one).
+            this.TryAdd<CompiledQueryCacheOptions>(p => new CompiledQueryCacheOptions());
+            this.TryAdd<ICompiledQueryCacheProvider>(p => new CompiledQueryCacheProvider(
+                p.GetRequiredService<IExpressionCacheKeyProvider>(),
+                p.GetRequiredService<CompiledQueryCacheOptions>()));
             this.TryAdd<ISqlDataTypeFactory, SqlDataTypeFactory>();
             this.TryAdd<ISqlExpressionFactory, SqlExpressionFactory>();
             this.TryAdd<IOrmModelSource, OrmModelSource>();
