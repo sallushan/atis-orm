@@ -1219,12 +1219,25 @@ namespace Atis.Orm.Translation
 
             this.Append(keyword);
             this.Append(" ");
-            for (var i = 0; i < filterClause.FilterConditions.Count; i++)
+            var conditions = filterClause.FilterConditions;
+            for (var i = 0; i < conditions.Count; i++)
             {
-                var condition = filterClause.FilterConditions[i];
+                var condition = conditions[i];
+                var nextIsOr = i + 1 < conditions.Count && conditions[i + 1].UseOrOperator;
+
                 if (i > 0)
                     this.Append(condition.UseOrOperator ? " OR " : " AND ");
+
+                // A WhereOr/HavingOr joins the condition before it, so a run "c0 OR c1 OR c2" is one group and the
+                // conditions around it are ANDed to the whole group. AND binds tighter than OR, so without the
+                // parentheses `A AND B OR C AND D` would mean `(A AND B) OR (C AND D)`.
+                if (!condition.UseOrOperator && nextIsOr)
+                    this.Append("(");
+
                 this.TranslateAsLogicalExpression(condition.Predicate);
+
+                if (condition.UseOrOperator && !nextIsOr)
+                    this.Append(")");
             }
         }
 
