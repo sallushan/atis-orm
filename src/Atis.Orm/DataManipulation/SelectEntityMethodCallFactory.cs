@@ -40,7 +40,10 @@ namespace Atis.Orm
             var keyedRow = Expression.Call(
                 null,
                 whereMethod,
-                new QueryRootExpression(typeof(T)),
+                // Already marked as filtered, so no global query filter is added. This select is bookkeeping: it fetches
+                // back the row this very save has just written, and a filter must not hide it. A save that sets a soft-delete
+                // flag, or inserts a row for another tenant, would otherwise find nothing here and fail.
+                new QueryRootExpression(typeof(T), isFiltered: true),
                 Expression.Quote(EntityLambdaFactory.CreateKeyPredicate<T>(keys, Names)));
 
             var selectFieldsMethod = new Func<IQueryable<T>, Expression<Func<T, object[]>>, IQueryable<IReadOnlyDictionary<string, object>>>(

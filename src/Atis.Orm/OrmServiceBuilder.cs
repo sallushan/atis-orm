@@ -101,7 +101,9 @@ namespace Atis.Orm
                 { typeof(IQueryProvider),    new ServiceCharacteristic(ServiceLifetime.Scoped) },
                 { typeof(IAsyncQueryProvider),    new ServiceCharacteristic(ServiceLifetime.Scoped) },
 
-                { typeof(IExpressionPreprocessor), new ServiceCharacteristic(ServiceLifetime.Singleton, allowMultiple: true) },
+                // Scoped like the provider that takes them all: a preprocessor keeps state while it runs (and may hold the
+                // context's model), so one shared instance would be corrupted by two contexts preprocessing at once.
+                { typeof(IExpressionPreprocessor), new ServiceCharacteristic(ServiceLifetime.Scoped, allowMultiple: true) },
                 // Singleton like the provider that takes them all; each one is stateless.
                 { typeof(ISqlExpressionPostprocessor), new ServiceCharacteristic(ServiceLifetime.Singleton, allowMultiple: true) },
                 // Scoped: a guard needs the context it runs for (the current user, a way to query), which a singleton

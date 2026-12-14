@@ -42,6 +42,7 @@ namespace Atis.Orm.Metadata
             var modelBuilder = new ModelBuilder(this.entityMetadataBuilder, this.crudMetadataFactory, this.model);
             context.OnModelCreating(modelBuilder);
             modelBuilder.Build();
+            this.model.ValidateQueryFilters();
         }
     }
 }

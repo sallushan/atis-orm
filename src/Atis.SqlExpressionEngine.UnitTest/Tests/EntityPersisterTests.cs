@@ -182,6 +182,49 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         #region harness
 
         /// <summary>Records the expressions the persister submits, and serves canned row images.</summary>
+        /// <summary>
+        ///     The read-back fetches the row this very save has just written, so no global query filter may hide it. It
+        ///     is submitted with its table already marked as filtered, which is what keeps the filter preprocessor away.
+        ///     The write itself is not marked: a filter does apply to what a save is allowed to change.
+        /// </summary>
+        [TestMethod]
+        public void Read_back_select_is_exempt_from_query_filters_but_the_write_is_not()
+        {
+            var provider = new CapturingQueryProvider();
+            provider.Rows.Add(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) { ["Rank"] = 9, ["VersionNo"] = 5 });
+            var communication = new FakeDbCommunication { ScalarResult = 42m };
+
+            CreateNoOutputPersister(provider, communication).Insert(new Product { Name = "Widget" });
+
+            var write = provider.CapturedExpressions[0];
+            var readBack = provider.CapturedExpressions[1];
+            CollectionAssert.AreEqual(new[] { false }, RootsFiltered(write).ToArray(), "The insert target is skipped by the filter preprocessor on its own.");
+            CollectionAssert.AreEqual(new[] { true }, RootsFiltered(readBack).ToArray(), "The read-back must never be given a filter.");
+        }
+
+        private static IEnumerable<bool> RootsFiltered(Expression expression)
+        {
+            var roots = new List<bool>();
+            new RootCollector(roots).Visit(expression);
+            return roots;
+        }
+
+        private sealed class RootCollector : ExpressionVisitor
+        {
+            private readonly List<bool> roots;
+            public RootCollector(List<bool> roots) => this.roots = roots;
+
+            protected override Expression VisitExtension(Expression node)
+            {
+                if (node is Atis.SqlExpressionEngine.ExpressionExtensions.QueryRootExpression root)
+                {
+                    this.roots.Add(root.IsFiltered);
+                    return node;
+                }
+                return base.VisitExtension(node);
+            }
+        }
+
         private sealed class CapturingQueryProvider : IAsyncQueryProvider
         {
             /// <summary>
