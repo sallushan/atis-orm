@@ -128,6 +128,26 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             Assert.IsFalse(cache.TryGet(tree, out _));
         }
 
+        private sealed class TupleKeyProvider : IExpressionCacheKeyProvider
+        {
+            public object GetCacheKey(Expression expression) => (expression.NodeType, expression.Type);
+        }
+
+        [TestMethod]
+        public void A_non_string_key_is_stored_and_found_by_its_own_equality()
+        {
+            var cache = new CompiledQueryCacheProvider(new TupleKeyProvider());
+            var tree = Expression.Constant(1);
+            var query = new FakeCompiledQuery();
+
+            cache.Add(tree, query);
+
+            Assert.AreEqual(1, cache.Count);
+            // A different tree object with an equal key finds the same entry.
+            Assert.IsTrue(cache.TryGet(Expression.Constant(2), out var found));
+            Assert.AreSame(query, found);
+        }
+
         // --- The key against the comparer -----------------------------------------------------------------
 
         [TestMethod]

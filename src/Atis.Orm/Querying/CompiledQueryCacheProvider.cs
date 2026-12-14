@@ -12,9 +12,10 @@ namespace Atis.Orm.Querying
 {
     /// <summary>
     ///     <para>
-    ///         Holds the compiled queries, one per cache key. The key is the text from
-    ///         <see cref="IExpressionCacheKeyProvider"/>, and the dictionary compares it in full, so a query can
-    ///         only ever find its own entry.
+    ///         Holds the compiled queries, one per cache key. The key is the object from
+    ///         <see cref="IExpressionCacheKeyProvider"/>. The dictionary compares keys with their own Equals and
+    ///         GetHashCode, so any non-null key works (the default provider returns a string, which is compared
+    ///         in full, so a query can only ever find its own entry).
     ///     </para>
     ///     <para>
     ///         Each entry remembers when it last ran. Entries that sit idle too long, or that push the cache past
@@ -38,7 +39,7 @@ namespace Atis.Orm.Querying
         }
 
         private readonly IExpressionCacheKeyProvider _cacheKeyProvider;
-        private readonly ConcurrentDictionary<string, Entry> _cache = new ConcurrentDictionary<string, Entry>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<object, Entry> _cache = new ConcurrentDictionary<object, Entry>();
         private readonly long _idleTicks;
         private readonly int _maxEntries;
         private readonly long _sweepIntervalTicks;
@@ -96,7 +97,7 @@ namespace Atis.Orm.Querying
             if (compiledQuery is null)
                 throw new ArgumentNullException(nameof(compiledQuery));
 
-            var key = _cacheKeyProvider.GetCacheKey(expression) as string;
+            var key = _cacheKeyProvider.GetCacheKey(expression);
             if (key is null)
                 return;
 
@@ -110,7 +111,7 @@ namespace Atis.Orm.Querying
             if (expression is null)
                 throw new ArgumentNullException(nameof(expression));
 
-            var key = _cacheKeyProvider.GetCacheKey(expression) as string;
+            var key = _cacheKeyProvider.GetCacheKey(expression);
             if (key != null && _cache.TryGetValue(key, out var entry))
             {
                 var now = _clock();
@@ -152,7 +153,7 @@ namespace Atis.Orm.Querying
                 foreach (var pair in _cache)
                 {
                     if (now - Volatile.Read(ref pair.Value.LastUsed) >= _idleTicks)
-                        ((ICollection<KeyValuePair<string, Entry>>)_cache).Remove(pair);
+                        ((ICollection<KeyValuePair<object, Entry>>)_cache).Remove(pair);
                 }
             }
 
@@ -164,7 +165,7 @@ namespace Atis.Orm.Querying
                                    .Take(Math.Max(0, _cache.Count - keep))
                                    .ToList();
                 foreach (var pair in oldest)
-                    ((ICollection<KeyValuePair<string, Entry>>)_cache).Remove(pair);
+                    ((ICollection<KeyValuePair<object, Entry>>)_cache).Remove(pair);
             }
         }
     }
