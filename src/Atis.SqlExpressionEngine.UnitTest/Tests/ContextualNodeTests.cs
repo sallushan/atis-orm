@@ -30,8 +30,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
     {
         private const string MasterConnectionString = "Server=.;Integrated Security=true;Encrypt=True;TrustServerCertificate=True";
 
-        private static int CacheKeyOf(Expression expression)
-            => ExpressionEqualityComparer.Instance.GetHashCode(expression);
+        private static string CacheKeyOf(Expression expression)
+            => (string)new ExpressionCacheKeyProvider().GetCacheKey(expression);
 
         private static Expression MinIdPredicate(string key)
         {
@@ -324,10 +324,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
         private static int CachedQueryCount(OrmDbContext dbc)
         {
-            var provider = dbc.GetService<ICompiledQueryCacheProvider>();
-            var field = typeof(CompiledQueryCacheProvider).GetField("_cache", BindingFlags.Instance | BindingFlags.NonPublic);
-            var cache = (ConcurrentDictionary<object, ICompiledQuery>)field.GetValue(provider);
-            return cache.Count;
+            return ((CompiledQueryCacheProvider)dbc.GetService<ICompiledQueryCacheProvider>()).Count;
         }
     }
 }

@@ -24,7 +24,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             public static Expression Build(string name) => Employees.Where(e => e.Name == name).Expression;
         }
 
-        private static int Key(Expression expression) => (int)new ExpressionCacheKeyProvider().GetCacheKey(expression);
+        private static string Key(Expression expression) => (string)new ExpressionCacheKeyProvider().GetCacheKey(expression);
 
         [TestMethod]
         public void Same_shape_and_same_local_name_in_different_closure_classes_get_different_keys()

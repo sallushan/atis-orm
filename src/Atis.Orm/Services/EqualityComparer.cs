@@ -327,7 +327,7 @@ namespace Atis.Orm.Services
         ///         replaced — leaves the node itself untouched.
         ///     </para>
         /// </summary>
-        private static IReadOnlyList<Expression> GetExtensionChildren(Expression extensionNode)
+        internal static IReadOnlyList<Expression> GetExtensionChildren(Expression extensionNode)
             => ExtensionChildCollector.Collect(extensionNode);
 
         private sealed class ExtensionChildCollector : ExpressionVisitor
