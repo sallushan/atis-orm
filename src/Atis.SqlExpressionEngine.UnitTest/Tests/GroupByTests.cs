@@ -10,8 +10,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void GroupBy_on_multiple_columns()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
+            SqlAssert.Call(db => db.CreateQuery<Student>()
             .GroupBy(x => new { G1 = x.Address, G2 = x.Age })
             .Select(x => new
             {
@@ -19,186 +18,173 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 x.Key.G2,
                 MaxStudentId = x.Max(y => y.StudentId),
                 TotalLines = x.Count(),
-                CL = queryProvider.DataSet<StudentGrade>().Where(y => y.StudentId == x.Max(z => z.StudentId)).Select(y => y.Grade).FirstOrDefault()
-            })
-            ;
-            string expectedResult = @"
-select	a_1.Address as G1, a_1.Age as G2, Max(a_1.StudentId) as MaxStudentId, Count(1) as TotalLines, (
-		select	top (1)	a_2.Grade as Col1
-		from	StudentGrade as a_2
-		where	(a_2.StudentId = Max(a_1.StudentId))
-	) as CL
-	from	Student as a_1
-	group by a_1.Address, a_1.Age
-";
-            Test("Group By Test", queryExpression.Body, expectedResult);
+                CL = db.CreateQuery<StudentGrade>().Where(y => y.StudentId == x.Max(z => z.StudentId)).Select(y => y.Grade).FirstOrDefault()
+            }),
+                @"
+SELECT t1.Address AS G1, t1.Age AS G2, Max(t1.StudentId) AS MaxStudentId, Count(1) AS TotalLines, (
+SELECT TOP (1) t2.Grade AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = Max(t1.StudentId))
+) AS CL
+FROM Student AS t1
+GROUP BY t1.Address, t1.Age");
         }
 
         [TestMethod]
         public void GroupBy_on_single_column()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
+            SqlAssert.Call(db => db.CreateQuery<Student>()
             .GroupBy(x => x.Address)
-            .Select(x => new { Add = x.Key, TotalLines = x.Count(), MaxLine = x.Max(y => y.StudentId) });
-            string expectedResult = @"
-select  a_1.Address as Add, count(1) as TotalLines, max(a_1.StudentId) as MaxLine
-from    Student as a_1
-group by a_1.Address
-";
-            Test("Group By Scalar Test", queryExpression.Body, expectedResult);
+            .Select(x => new { Add = x.Key, TotalLines = x.Count(), MaxLine = x.Max(y => y.StudentId) }),
+                @"
+SELECT t1.Address AS Add, Count(1) AS TotalLines, Max(t1.StudentId) AS MaxLine
+FROM Student AS t1
+GROUP BY t1.Address");
         }
 
         [TestMethod]
         public void Count_with_a_predicate_has_no_else_branch()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
+            SqlAssert.Call(db => db.CreateQuery<Student>()
             .GroupBy(x => x.Address)
-            .Select(x => new { Add = x.Key, Adults = x.Count(y => y.Age > 5) });
-            string expectedResult = @"
-select  a_1.Address as Add, count(case when (a_1.Age > 5) then 1 end) as Adults
-from    Student as a_1
-group by a_1.Address
-";
-            Test("Group By Count With Predicate", queryExpression.Body, expectedResult);
+            .Select(x => new { Add = x.Key, Adults = x.Count(y => y.Age > 5) }),
+                @"
+SELECT t1.Address AS Add, Count(CASE WHEN (t1.Age > @p0) THEN @p1 END) AS Adults
+FROM Student AS t1
+GROUP BY t1.Address");
         }
 
         [TestMethod]
         public void Average_and_LongCount_on_a_group()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
+            SqlAssert.Call(db => db.CreateQuery<Student>()
             .GroupBy(x => x.Address)
-            .Select(x => new { Add = x.Key, Avg = x.Average(y => y.Age), Big = x.LongCount() });
-            string expectedResult = @"
-select  a_1.Address as Add, avg(cast(a_1.Age as float)) as Avg, count_big(1) as Big
-from    Student as a_1
-group by a_1.Address
-";
-            Test("Group By Average And LongCount", queryExpression.Body, expectedResult);
+            .Select(x => new { Add = x.Key, Avg = x.Average(y => y.Age), Big = x.LongCount() }),
+                @"
+SELECT t1.Address AS Add, Avg(CAST(t1.Age AS float)) AS Avg, Count_Big(1) AS Big
+FROM Student AS t1
+GROUP BY t1.Address");
         }
 
         [TestMethod]
         public void Aggregate_without_selector_after_Select_on_a_group()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
+            SqlAssert.Call(db => db.CreateQuery<Student>()
             .GroupBy(x => x.Address)
-            .Select(x => new { Add = x.Key, Total = x.Select(y => y.Age).Sum(), Hi = x.Select(y => y.Age).Max() });
-            string expectedResult = @"
-select a_1.Address as Add, (
-		select sum(a_3.Col1) as Col1
-		from (
-				select a_2.Age as Col1
-				from Student as a_2
-				where (a_1.Address = a_2.Address)
-			) as a_3
-	) as Total, (
-		select max(a_5.Col1) as Col1
-		from (
-				select a_4.Age as Col1
-				from Student as a_4
-				where (a_1.Address = a_4.Address)
-			) as a_5
-	) as Hi
-from Student as a_1
-group by a_1.Address
-";
-            Test("Group By Select Then Sum", queryExpression.Body, expectedResult);
+            .Select(x => new { Add = x.Key, Total = x.Select(y => y.Age).Sum(), Hi = x.Select(y => y.Age).Max() }),
+                @"
+SELECT t1.Address AS Add, (
+SELECT Sum(t2.Col1) AS Col1
+FROM (
+SELECT t3.Age AS Col1
+FROM Student AS t3
+WHERE (t1.Address = t3.Address)
+) AS t2
+) AS Total, (
+SELECT Max(t4.Col1) AS Col1
+FROM (
+SELECT t5.Age AS Col1
+FROM Student AS t5
+WHERE (t1.Address = t5.Address)
+) AS t4
+) AS Hi
+FROM Student AS t1
+GROUP BY t1.Address");
         }
 
         [TestMethod]
         public void GroupBy_on_single_column_then_join_the_result_with_other_table()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<StudentGrade>()
+            SqlAssert.Call(db => db.CreateQuery<StudentGrade>()
             .GroupBy(x => x.StudentId)
             .Select(x => x.Key)
-            .LeftJoin(queryProvider.DataSet<Student>(), (g, s) => new { g, s }, j => j.g == j.s.StudentId);
-            string expectedResult = @"
-select	a_2.Col1 as g, a_3.StudentId as StudentId, a_3.Name as Name, a_3.Address as Address, a_3.Age as Age, a_3.AdmissionDate as AdmissionDate, a_3.RecordCreateDate as RecordCreateDate, a_3.RecordUpdateDate as RecordUpdateDate, a_3.StudentType as StudentType, a_3.CountryID as CountryID, a_3.HasScholarship as HasScholarship
-	from	(
-		select	a_1.StudentId as Col1
-		from	StudentGrade as a_1
-		group by a_1.StudentId
-	) as a_2
-		left join Student as a_3 on (a_2.Col1 = a_3.StudentId)
-";
-            Test("Group Join On Scalar Select Test", queryExpression.Body, expectedResult);
+            .LeftJoin(db.CreateQuery<Student>(), (g, s) => new { g, s }, j => j.g == j.s.StudentId),
+                @"
+SELECT t1.Col1 AS g, t2.StudentId AS StudentId, t2.Name AS Name, t2.Address AS Address, t2.Age AS Age, t2.AdmissionDate AS AdmissionDate, t2.RecordCreateDate AS RecordCreateDate, t2.RecordUpdateDate AS RecordUpdateDate, t2.StudentType AS StudentType, t2.CountryID AS CountryID, t2.HasScholarship AS HasScholarship
+FROM (
+SELECT t3.StudentId AS Col1
+FROM StudentGrade AS t3
+GROUP BY t3.StudentId
+) AS t1
+LEFT JOIN Student AS t2 ON (t1.Col1 = t2.StudentId)");
         }
 
 
         [TestMethod]
         public void GroupBy_on_single_column_then_join__the_result_with_other_table_and_perform_a_function_on_GroupBy_result_in_join_condition()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<StudentGrade>()
+            SqlAssert.Call(db => db.CreateQuery<StudentGrade>()
             .GroupBy(x => x.StudentId)
             .Select(x => x.Key)
-            .LeftJoin(queryProvider.DataSet<Student>(), (g, s) => new { g, s }, j => j.g.Substring(0, 5) == j.s.StudentId);
-            string expectedResult = @"
-select	a_2.Col1 as g, a_3.StudentId as StudentId, a_3.Name as Name, a_3.Address as Address, a_3.Age as Age, a_3.AdmissionDate as AdmissionDate, a_3.RecordCreateDate as RecordCreateDate, a_3.RecordUpdateDate as RecordUpdateDate, a_3.StudentType as StudentType, a_3.CountryID as CountryID, a_3.HasScholarship as HasScholarship
-	from	(
-		select	a_1.StudentId as Col1
-		from	StudentGrade as a_1
-		group by a_1.StudentId
-	) as a_2
-		left join Student as a_3 on (substring(a_2.Col1, 0, 5) = a_3.StudentId)
-";
-            Test("Group Join On Scalar Select Test", queryExpression.Body, expectedResult);
+            .LeftJoin(db.CreateQuery<Student>(), (g, s) => new { g, s }, j => j.g.Substring(0, 5) == j.s.StudentId),
+                @"
+SELECT t1.Col1 AS g, t2.StudentId AS StudentId, t2.Name AS Name, t2.Address AS Address, t2.Age AS Age, t2.AdmissionDate AS AdmissionDate, t2.RecordCreateDate AS RecordCreateDate, t2.RecordUpdateDate AS RecordUpdateDate, t2.StudentType AS StudentType, t2.CountryID AS CountryID, t2.HasScholarship AS HasScholarship
+FROM (
+SELECT t3.StudentId AS Col1
+FROM StudentGrade AS t3
+GROUP BY t3.StudentId
+) AS t1
+LEFT JOIN Student AS t2 ON (SubString(t1.Col1, @p0, @p1) = t2.StudentId)",
+                sqlServer: @"
+SELECT t1.Col1 AS g, t2.StudentId AS StudentId, t2.Name AS Name, t2.Address AS Address, t2.Age AS Age, t2.AdmissionDate AS AdmissionDate, t2.RecordCreateDate AS RecordCreateDate, t2.RecordUpdateDate AS RecordUpdateDate, t2.StudentType AS StudentType, t2.CountryID AS CountryID, t2.HasScholarship AS HasScholarship
+FROM (
+SELECT t3.StudentId AS Col1
+FROM StudentGrade AS t3
+GROUP BY t3.StudentId
+) AS t1
+LEFT JOIN Student AS t2 ON (SUBSTRING(t1.Col1, (@p0) + 1, @p1) = t2.StudentId)");
         }
 
         [TestMethod]
         public void Use_GroupBy_sub_query_in_From_query_method_data_source()
         {
-            var q =
-            queryProvider.From(() => new
+            SqlAssert.Query(db => db.Source().From(() => new
             {
-                g = queryProvider.DataSet<StudentGrade>().GroupBy(x => x.StudentId).Select(x => x.Key).Schema(),
+                g = db.CreateQuery<StudentGrade>().GroupBy(x => x.StudentId).Select(x => x.Key).Schema(),
                 s = QueryExtensions.Table<Student>(),
             })
-            .LeftJoin(x => x.s, x => x.g == x.s.StudentId);
-            string expectedResult = @"
-select	a_2.Col1 as g, a_3.StudentId as StudentId, a_3.Name as Name, a_3.Address as Address, a_3.Age as Age, a_3.AdmissionDate as AdmissionDate, a_3.RecordCreateDate as RecordCreateDate, a_3.RecordUpdateDate as RecordUpdateDate, a_3.StudentType as StudentType, a_3.CountryID as CountryID, a_3.HasScholarship as HasScholarship
-	from	(
-		select	a_1.StudentId as Col1
-		from	StudentGrade as a_1
-		group by a_1.StudentId
-	) as a_2
-		left join Student as a_3 on (a_2.Col1 = a_3.StudentId)
-";
-            Test("Group Join Multiple Data Source Test", q.Expression, expectedResult);
+            .LeftJoin(x => x.s, x => x.g == x.s.StudentId),
+                @"
+SELECT t1.Col1 AS g, t2.StudentId AS StudentId, t2.Name AS Name, t2.Address AS Address, t2.Age AS Age, t2.AdmissionDate AS AdmissionDate, t2.RecordCreateDate AS RecordCreateDate, t2.RecordUpdateDate AS RecordUpdateDate, t2.StudentType AS StudentType, t2.CountryID AS CountryID, t2.HasScholarship AS HasScholarship
+FROM (
+SELECT t3.StudentId AS Col1
+FROM StudentGrade AS t3
+GROUP BY t3.StudentId
+) AS t1
+LEFT JOIN Student AS t2 ON (t1.Col1 = t2.StudentId)");
         }
 
 
         [TestMethod]
         public void Complex_GroupBy_with_Having_then_projection_with_multiple_aggregates()
         {
-            var employees = new Queryable<Employee>(new QueryProvider());
-            var q = employees.GroupBy(x => new { x.ManagerId, x.Department })
-                                .Having(x => x.Count() > 1)
-                                .Select(b => new { b.Key.ManagerId, b.Key.Department, TotalLines = b.Count(), MaxV = b.Max(y => y.EmployeeId) })
-                                .Select(c => c.MaxV)
-                                ;
-            string expectedResult = @"
-select	a_2.MaxV as Col1
-	from	(
-		select	a_1.ManagerId as ManagerId, a_1.Department as Department, Count(1) as TotalLines, Max(a_1.EmployeeId) as MaxV
-		from	Employee as a_1
-		group by a_1.ManagerId, a_1.Department
-		having	(Count(1) > 1)
-	) as a_2
-";
-            Test("Group By Having Test", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var employees = db.CreateQuery<Employee>();
+                var q = employees.GroupBy(x => new { x.ManagerId, x.Department })
+                .Having(x => x.Count() > 1)
+                .Select(b => new { b.Key.ManagerId, b.Key.Department, TotalLines = b.Count(), MaxV = b.Max(y => y.EmployeeId) })
+                .Select(c => c.MaxV)
+                ;
+                return q;
+            },
+                @"
+SELECT t1.MaxV AS Col1
+FROM (
+SELECT t2.ManagerId AS ManagerId, t2.Department AS Department, Count(1) AS TotalLines, Max(t2.EmployeeId) AS MaxV
+FROM Employee AS t2
+GROUP BY t2.ManagerId, t2.Department
+HAVING (Count(1) > @p0)
+) AS t1");
         }
 
         [TestMethod]
         public void Complex_GroupBy_with_Having_then_Select_OrderBy_Where_then_again_Select()
         {
             var d = new DateTime(2020, 1, 1);
-            var students = new Queryable<Student>(new QueryProvider());
-            var q = students
+            // The Select before the OrderBy makes it a projection, so the Where after the OrderBy wraps the query.
+            // An ORDER BY cannot stay inside that derived table without TOP, so the engine refuses it.
+            SqlAssert.Fails<NotSupportedException>(db => db.CreateQuery<Student>()
                         .Where(x => x.StudentId == "123")
                         .Where(x => x.RecordCreateDate > d)
                         .GroupBy(x => new { x.CountryID, x.StudentType })
@@ -206,204 +192,203 @@ select	a_2.MaxV as Col1
                         .Select(x => new { x.Key.CountryID, SType = x.Key.StudentType, MaxAdmDate = x.Max(y => y.AdmissionDate) })
                         .OrderBy(x => x.CountryID)
                         .Where(x => x.SType == "345")
-                        .Select(x => x.CountryID)
-                        ;
-            // The Select before the OrderBy makes it a projection, so the Where after the OrderBy wraps the query.
-            // An ORDER BY cannot stay inside that derived table without TOP, so the engine refuses it.
-            var ex = Assert.Throws<NotSupportedException>(() => Test("Complex Group By Test", q.Expression, null));
-            StringAssert.Contains(ex.Message, "OrderBy");
-            StringAssert.Contains(ex.Message, "derived table");
+                        .Select(x => x.CountryID),
+                "OrderBy", "derived table");
         }
 
         [TestMethod]
         public void Where_on_GroupBy_should_translate_to_Having()
         {
-            IQueryable<Student> s = new Queryable<Student>(new QueryProvider());
-            var q = s.Where(x => x.Address.Contains("City"))
-                        .GroupBy(x => x.Name)
-                        .Where(x => x.Max(y => y.Age) > 20)
-                        .Select(x => new { Name = x.Key, TotalLines = x.Count() })
-                        ;
-            string expectedResult = @"
-select	a_1.Name as Name, Count(1) as TotalLines
-from	Student as a_1
-where	(a_1.Address like '%' + 'City' + '%')
-group by a_1.Name
-having	(Max(a_1.Age) > 20)";
-            Test("Having Test", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                IQueryable<Student> s = db.CreateQuery<Student>();
+                var q = s.Where(x => x.Address.Contains("City"))
+                .GroupBy(x => x.Name)
+                .Where(x => x.Max(y => y.Age) > 20)
+                .Select(x => new { Name = x.Key, TotalLines = x.Count() })
+                ;
+                return q;
+            },
+                @"
+SELECT t1.Name AS Name, Count(1) AS TotalLines
+FROM Student AS t1
+WHERE (t1.Address LIKE '%' + @p0 + '%')
+GROUP BY t1.Name
+HAVING (Max(t1.Age) > @p1)");
         }
 
 
         [TestMethod]
         public void SelectMany_GroupBy_on_single_column_without_Select_at_the_end()
         {
-            var students = new Queryable<Employee>(queryProvider);
-            var q = students
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Employee>();
+                var q = students
                 .SelectMany(s => s.NavDegrees)
                 .GroupBy(c => c.University);
-
-            string expectedResult = @"
-    select	NavDegrees_2.University as Col1
-	from	Employee as a_1
-		    inner join EmployeeDegree as NavDegrees_2 on (a_1.EmployeeId = NavDegrees_2.EmployeeId)
-	group by NavDegrees_2.University
-";
-
-            Test("SelectMany GroupBy on single column without Select at the end", q.Expression, expectedResult);
+                return q;
+            },
+                @"
+SELECT t1.University AS Col1
+FROM Employee AS t2
+INNER JOIN EmployeeDegree AS t1 ON (t2.EmployeeId = t1.EmployeeId)
+GROUP BY t1.University");
         }
 
 
         [TestMethod]
         public void SelectMany_GroupBy_on_multiple_columns_without_Select_at_the_end()
         {
-            var students = new Queryable<Employee>(queryProvider);
-            var q = students
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Employee>();
+                var q = students
                 .SelectMany(s => s.NavDegrees)
                 .GroupBy(c => new { g1 = c.University, g2 = c.Degree } );
-
-            string expectedResult = @"
-    select	NavDegrees_2.University as g1, NavDegrees_2.Degree as g2
-	from	Employee as a_1
-		    inner join EmployeeDegree as NavDegrees_2 on (a_1.EmployeeId = NavDegrees_2.EmployeeId)
-	group by NavDegrees_2.University, NavDegrees_2.Degree
-";
-
-            Test("SelectMany GroupBy on multiple columns without Select at the end", q.Expression, expectedResult);
+                return q;
+            },
+                @"
+SELECT t1.University AS g1, t1.Degree AS g2
+FROM Employee AS t2
+INNER JOIN EmployeeDegree AS t1 ON (t2.EmployeeId = t1.EmployeeId)
+GROUP BY t1.University, t1.Degree");
         }
 
         [TestMethod]
         public void GroupBy_Aggregate_Then_Filter_Test()
         {
-            var employees = new Queryable<Employee>(queryProvider);
+            SqlAssert.Query(db =>
+            {
+                var employees = db.CreateQuery<Employee>();
 
-            var q = employees
+                var q = employees
                 .GroupBy(s => s.Department)
                 .Select(g => new { Department = g.Key, Count = g.Count() })
                 .Where(x => x.Count > 2);
-
-            string expectedResult = @"
-    select	a_2.Department as Department, a_2.Count as Count
-	from	(
-		select	a_1.Department as Department, Count(1) as Count
-		from	Employee as a_1
-        group by a_1.Department
-	) as a_2
-	where   (a_2.Count > 2)
-";
-
-            Test("GroupBy followed by aggregation and filtered on aggregate should wrap correctly", q.Expression, expectedResult);
+                return q;
+            },
+                @"
+SELECT t1.Department AS Department, t1.Count AS Count
+FROM (
+SELECT t2.Department AS Department, Count(1) AS Count
+FROM Employee AS t2
+GROUP BY t2.Department
+) AS t1
+WHERE (t1.Count > @p0)");
         }
 
         [TestMethod]
         public void Where_Select_GroupBy_Select_Test()
         {
-            var employees = new Queryable<Employee>(queryProvider);
+            SqlAssert.Query(db =>
+            {
+                var employees = db.CreateQuery<Employee>();
 
-            var q = employees
+                var q = employees
                 .Where(e => e.Department != null)
                 .Select(e => new { e.Name, e.Department })
                 .GroupBy(x => x.Department)
                 .Select(g => new { Department = g.Key, Count = g.Count() });
-
-            string expectedResult = @"
-    select	a_2.Department as Department, Count(1) as Count
-	from	(
-		select	a_1.Name as Name, a_1.Department as Department
-		from	Employee as a_1
-		where	(a_1.Department is not null)
-	) as a_2
-	group by a_2.Department
-";
-
-            Test("Where before Select followed by GroupBy and aggregate Select should translate cleanly without wrapping", q.Expression, expectedResult);
+                return q;
+            },
+                @"
+SELECT t1.Department AS Department, Count(1) AS Count
+FROM (
+SELECT t2.Name AS Name, t2.Department AS Department
+FROM Employee AS t2
+WHERE (t2.Department IS NOT NULL)
+) AS t1
+GROUP BY t1.Department");
         }
 
         [TestMethod]
         public void GroupBy_MultipleKeys_With_MultipleAggregates_Test()
         {
-            var invoiceDetails = new Queryable<InvoiceDetail>(queryProvider);
+            SqlAssert.Query(db =>
+            {
+                var invoiceDetails = db.CreateQuery<InvoiceDetail>();
 
-            var q = invoiceDetails
+                var q = invoiceDetails
                 .GroupBy(i => new { i.InvoiceId, i.ItemId })
                 .Select(g => new
                 {
-                    g.Key.InvoiceId,
-                    g.Key.ItemId,
-                    TotalQty = g.Sum(x => x.Quantity),
-                    TotalAmount = g.Sum(x => x.UnitPrice * x.Quantity)
+                g.Key.InvoiceId,
+                g.Key.ItemId,
+                TotalQty = g.Sum(x => x.Quantity),
+                TotalAmount = g.Sum(x => x.UnitPrice * x.Quantity)
                 });
-
-            string expectedResult = @"
-    select	a_1.InvoiceId as InvoiceId, a_1.ItemId as ItemId,
-            sum(a_1.Quantity) as TotalQty,
-            sum((a_1.UnitPrice * a_1.Quantity)) as TotalAmount
-	from	InvoiceDetail as a_1
-	group by a_1.InvoiceId, a_1.ItemId
-";
-
-            Test("GroupBy on multiple keys with multiple aggregates should translate correctly", q.Expression, expectedResult);
+                return q;
+            },
+                @"
+SELECT t1.InvoiceId AS InvoiceId, t1.ItemId AS ItemId, Sum(t1.Quantity) AS TotalQty, Sum((t1.UnitPrice * t1.Quantity)) AS TotalAmount
+FROM InvoiceDetail AS t1
+GROUP BY t1.InvoiceId, t1.ItemId");
         }
 
         [TestMethod]
         public void Select_Nested_GroupBy_In_SubQuery_Test()
         {
-            var employees = new Queryable<Employee>(queryProvider);
+            SqlAssert.Query(db =>
+            {
+                var employees = db.CreateQuery<Employee>();
 
-            // although we don't recommend IQueryable<> to be selected within projection,
-            // however, engine translates these sub-queries as outer apply
+                // although we don't recommend IQueryable<> to be selected within projection,
+                // however, engine translates these sub-queries as outer apply
 
-            var q = employees
+                var q = employees
                 .Select(e => new
                 {
-                    e.Name,
-                    DegreeGroups = e.NavDegrees                                     // this sub-query will be translated to outer-apply
-                        .GroupBy(d => d.University)
-                        .Select(g => new { University = g.Key, TotalDegrees = g.Count() })
-                        .FirstOrDefault()
+                e.Name,
+                DegreeGroups = e.NavDegrees                                     // this sub-query will be translated to outer-apply
+                .GroupBy(d => d.University)
+                .Select(g => new { University = g.Key, TotalDegrees = g.Count() })
+                .FirstOrDefault()
                 });
-
-            string expectedResult = @"
-    select a_1.Name as Name, DegreeGroups_2.University as University, DegreeGroups_2.TotalDegrees as TotalDegrees
-	from Employee as a_1
-			outer apply (
-				select top (1) a_3.University as University, Count(1) as TotalDegrees
-				from EmployeeDegree as a_3
-				where (a_1.EmployeeId = a_3.EmployeeId)
-				group by a_3.University
-			) as DegreeGroups_2
-";
-
-            Test("Select with nested GroupBy inside projection should produce correlated subquery", q.Expression, expectedResult);
+                return q;
+            },
+                @"
+SELECT t1.Name AS Name, t2.University AS University, t2.TotalDegrees AS TotalDegrees
+FROM Employee AS t1
+OUTER APPLY (
+SELECT TOP (1) t3.University AS University, Count(1) AS TotalDegrees
+FROM EmployeeDegree AS t3
+WHERE (t1.EmployeeId = t3.EmployeeId)
+GROUP BY t3.University
+) AS t2");
         }
 
         [TestMethod]
         public void GroupBy_with_Having()
         {
-            var studentAttendance = new Queryable<StudentAttendance>(queryProvider);
-            var q = studentAttendance
-                        .GroupBy(x => new { x.AttendanceDate.Value.Year, x.AttendanceDate.Value.Day })
-                        .Having(a => a.Count() > 1)
-                        .Select(b => new { b.Key.Year, b.Key.Day, TotalLines = b.Count(), MaxDate = b.Max(y => y.AttendanceDate) })
-                        .Select(c => c.MaxDate)
-                        ;
-            string expectedResult = @"
-select	a_2.MaxDate as Col1
-	from	(
-		select	datepart(year, a_1.AttendanceDate) as Year, datepart(day, a_1.AttendanceDate) as Day, Count(1) as TotalLines, Max(a_1.AttendanceDate) as MaxDate
-		from	StudentAttendance as a_1
-		group by datepart(year, a_1.AttendanceDate), datepart(day, a_1.AttendanceDate)
-		having	(Count(1) > 1)
-	) as a_2
-";
-            Test("Group By Having Test", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentAttendance = db.CreateQuery<StudentAttendance>();
+                var q = studentAttendance
+                .GroupBy(x => new { x.AttendanceDate.Value.Year, x.AttendanceDate.Value.Day })
+                .Having(a => a.Count() > 1)
+                .Select(b => new { b.Key.Year, b.Key.Day, TotalLines = b.Count(), MaxDate = b.Max(y => y.AttendanceDate) })
+                .Select(c => c.MaxDate)
+                ;
+                return q;
+            },
+                @"
+SELECT t1.MaxDate AS Col1
+FROM (
+SELECT DATEPART(Year, t2.AttendanceDate) AS Year, DATEPART(Day, t2.AttendanceDate) AS Day, Count(1) AS TotalLines, Max(t2.AttendanceDate) AS MaxDate
+FROM StudentAttendance AS t2
+GROUP BY DATEPART(Year, t2.AttendanceDate), DATEPART(Day, t2.AttendanceDate)
+HAVING (Count(1) > @p0)
+) AS t1");
         }
 
         [TestMethod]
         public void GroupBy_with_Having_then_Select_OrderBy_Where_Select()
         {
-            var students = new Queryable<Student>(queryProvider);
             var d = new DateTime(2020, 1, 1);
-            var q = students
+            // The Select before the OrderBy makes it a projection, so the Where after the OrderBy wraps the query.
+            // An ORDER BY cannot stay inside that derived table without TOP, so the engine refuses it.
+            SqlAssert.Fails<NotSupportedException>(db => db.CreateQuery<Student>()
                         .Where(x => x.StudentId == "123")
                         .Where(x => x.RecordCreateDate > d)
                         .GroupBy(x => new { x.CountryID, x.StudentType })
@@ -411,120 +396,130 @@ select	a_2.MaxDate as Col1
                         .Select(x => new { x.Key.CountryID, SType = x.Key.StudentType, MaxAdmDate = x.Max(y => y.AdmissionDate) })
                         .OrderBy(x => x.CountryID)
                         .Where(x => x.SType == "345")
-                        .Select(x => x.CountryID)
-                        ;
-            // The Select before the OrderBy makes it a projection, so the Where after the OrderBy wraps the query.
-            // An ORDER BY cannot stay inside that derived table without TOP, so the engine refuses it.
-            var ex = Assert.Throws<NotSupportedException>(() => Test("GroupBy with Having then Select OrderBy Where Select", q.Expression, null));
-            StringAssert.Contains(ex.Message, "OrderBy");
-            StringAssert.Contains(ex.Message, "derived table");
+                        .Select(x => x.CountryID),
+                "OrderBy", "derived table");
         }
 
         [TestMethod]
         public void GroupBy_on_year_month()
         {
-            var studentAttendances = new Queryable<StudentAttendance>(queryProvider);
-            var q = studentAttendances
-                        .GroupBy(x => new { x.AttendanceDate.Value.Year, x.AttendanceDate.Value.Month })
-                        .Select(x => new { x.Key.Year, x.Key.Month, TotalLines = x.Count() })
-                        ;
-
-            string expectedResult = @"
-select	datePart(Year, a_1.AttendanceDate) as Year, datePart(Month, a_1.AttendanceDate) as Month, Count(1) as TotalLines
-	from	StudentAttendance as a_1
-	group by datePart(Year, a_1.AttendanceDate), datePart(Month, a_1.AttendanceDate)
-";
-
-            Test("GroupBy on year month", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentAttendances = db.CreateQuery<StudentAttendance>();
+                var q = studentAttendances
+                .GroupBy(x => new { x.AttendanceDate.Value.Year, x.AttendanceDate.Value.Month })
+                .Select(x => new { x.Key.Year, x.Key.Month, TotalLines = x.Count() })
+                ;
+                return q;
+            },
+                @"
+SELECT DATEPART(Year, t1.AttendanceDate) AS Year, DATEPART(Month, t1.AttendanceDate) AS Month, Count(1) AS TotalLines
+FROM StudentAttendance AS t1
+GROUP BY DATEPART(Year, t1.AttendanceDate), DATEPART(Month, t1.AttendanceDate)");
         }
 
         [TestMethod]
         public void GroupBy_on_fields_select_all_fields_then_again_group_by_on_1_field_then_having_and_select()
         {
-            var studentAttendances = new Queryable<StudentAttendance>(queryProvider);
-            var q = studentAttendances
-                        .GroupBy(x => new { x.StudentId, x.AttendanceDate.Value.Year, x.AttendanceDate.Value.Month })
-                        .Select(x => new { x.Key.StudentId, x.Key.Year, x.Key.Month })
-                        .GroupBy(x => new { x.StudentId })
-                        .Where(x => x.Min(y => y.Year) == 2002)
-                        .Select(x => new { ID = x.Key.StudentId, TotalLines = x.Count() })
-                        ;
-
-            string expectedResult = @"
-select	a_2.StudentId as ID, Count(1) as TotalLines
-	from	(
-		select	a_1.StudentId as StudentId, datePart(Year, a_1.AttendanceDate) as Year, datePart(Month, a_1.AttendanceDate) as Month
-		from	StudentAttendance as a_1
-		group by a_1.StudentId, datePart(Year, a_1.AttendanceDate), datePart(Month, a_1.AttendanceDate)
-	) as a_2
-	group by a_2.StudentId
-	having	(Min(a_2.Year) = 2002)
-";
-
-            Test("GroupBy on fields select all fields then again group by on 1 field then having and select", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentAttendances = db.CreateQuery<StudentAttendance>();
+                var q = studentAttendances
+                .GroupBy(x => new { x.StudentId, x.AttendanceDate.Value.Year, x.AttendanceDate.Value.Month })
+                .Select(x => new { x.Key.StudentId, x.Key.Year, x.Key.Month })
+                .GroupBy(x => new { x.StudentId })
+                .Where(x => x.Min(y => y.Year) == 2002)
+                .Select(x => new { ID = x.Key.StudentId, TotalLines = x.Count() })
+                ;
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS ID, Count(1) AS TotalLines
+FROM (
+SELECT t2.StudentId AS StudentId, DATEPART(Year, t2.AttendanceDate) AS Year, DATEPART(Month, t2.AttendanceDate) AS Month
+FROM StudentAttendance AS t2
+GROUP BY t2.StudentId, DATEPART(Year, t2.AttendanceDate), DATEPART(Month, t2.AttendanceDate)
+) AS t1
+GROUP BY t1.StudentId
+HAVING (Min(t1.Year) = @p0)");
         }
 
         [TestMethod]
         public void Full_Key_anonymous_object_selection()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students.GroupBy(x => new { x.StudentType, x.CountryID })
-                        .Select(x => x.Key)
-                        .OrderBy(x => x.CountryID);
-
-            string expectedResult = @"
-select	a_1.StudentType as StudentType, a_1.CountryID as CountryID
-	from	Student as a_1
-	group by a_1.StudentType, a_1.CountryID
-	order by CountryID asc
-";
-            Test("Full Key anonymous object selection", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students.GroupBy(x => new { x.StudentType, x.CountryID })
+                .Select(x => x.Key)
+                .OrderBy(x => x.CountryID);
+                return q;
+            },
+                @"
+SELECT t1.StudentType AS StudentType, t1.CountryID AS CountryID
+FROM Student AS t1
+GROUP BY t1.StudentType, t1.CountryID
+ORDER BY CountryID ASC");
         }
 
         [TestMethod]
         public void GroupBy_select_non_grouped_field_using_String_Join()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students
-                        .GroupBy(x => x.CountryID)
-                        .Select(g => new { CountryId = g.Key, StudentTypes = string.Join(", ", g.Select(y => y.StudentType)) });
-            string expectedResult = @"
-select	a_1.CountryID as CountryId, JoinAggregate(a_1.StudentType, ', ') as StudentTypes
-	from	Student as a_1
-	group by a_1.CountryID
-";
-            Test("GroupBy select non grouped field", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students
+                .GroupBy(x => x.CountryID)
+                .Select(g => new { CountryId = g.Key, StudentTypes = string.Join(", ", g.Select(y => y.StudentType)) });
+                return q;
+            },
+                @"
+SELECT t1.CountryID AS CountryId, JoinAggregate(t1.StudentType, @p0) AS StudentTypes
+FROM Student AS t1
+GROUP BY t1.CountryID",
+                sqlServer: @"
+SELECT t1.CountryID AS CountryId, STRING_AGG(t1.StudentType, @p0) AS StudentTypes
+FROM Student AS t1
+GROUP BY t1.CountryID");
         }
 
         [TestMethod]
-        public void GroupBy_using_custom_String_Agg_function()
+        public void GroupBy_with_String_Agg()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students
-                        .GroupBy(x => x.CountryID)
-                        .Select(g => new { CountryId = g.Key, StudentTypes = g.String_Agg(y => y.StudentType, ", ") });
-            string expectedResult = @"
-select	a_1.CountryID as CountryId, string_agg(a_1.StudentType, ', ') as StudentTypes
-	from	Student as a_1
-	group by a_1.CountryID
-";
-            Test("GroupBy using custom String_Agg function", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students
+                .GroupBy(x => x.CountryID)
+                .Select(g => new { CountryId = g.Key, StudentTypes = Atis.Orm.SqlServer.SqlServerFunctions.String_Agg(g.SelectField(y => y.StudentType), ", ") });
+                return q;
+            },
+                @"
+SELECT t1.CountryID AS CountryId, String_Agg(t1.StudentType, @p0) AS StudentTypes
+FROM Student AS t1
+GROUP BY t1.CountryID");
         }
 
 
         [TestMethod]
         public void String_Concat_on_GroupBy()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students
-                        .GroupBy(x => x.CountryID)
-                        .Select(g => new { CountryId = g.Key, StudentTypes = string.Concat(g.Select(y => y.StudentType)) });
-            string expectedResult = @"
-select	a_1.CountryID as CountryId, ConcatAggregate(a_1.StudentType) as StudentTypes
-	from	Student as a_1
-	group by a_1.CountryID
-";
-            Test("GroupBy Concat on GroupBy", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students
+                .GroupBy(x => x.CountryID)
+                .Select(g => new { CountryId = g.Key, StudentTypes = string.Concat(g.Select(y => y.StudentType)) });
+                return q;
+            },
+                @"
+SELECT t1.CountryID AS CountryId, ConcatAggregate(t1.StudentType) AS StudentTypes
+FROM Student AS t1
+GROUP BY t1.CountryID",
+                sqlServer: @"
+SELECT t1.CountryID AS CountryId, STRING_AGG(t1.StudentType, '') AS StudentTypes
+FROM Student AS t1
+GROUP BY t1.CountryID");
         }
 
 
@@ -533,232 +528,278 @@ select	a_1.CountryID as CountryId, ConcatAggregate(a_1.StudentType) as StudentTy
         [TestMethod]
         public void Queryable_Selecting_Grouped_row()
         {
-            var people = new Queryable<Person>(queryProvider);
-            var q = people
-                        .GroupBy(e => e.FirstName)
-                        .Select(
-                            g => g.OrderBy(e => e.FirstName)
-                                    .ThenBy(e => e.LastName)
-                                    .FirstOrDefault())
-                                    ;
-            //.SelectMany(e => e.Select(z => z.GoodsSerial));
-            string expectedResult = @"
-select a_3.Id as Id, a_3.Age as Age, a_3.FirstName as FirstName, a_3.LastName as LastName, a_3.MiddleInitial as MiddleInitial
-	from (
-			select a_1.FRST_NM as Col1
-			from dbo.Person as a_1
-			group by a_1.FRST_NM
-		) as a_2
-			outer apply (
-				select top (1) a_4.ID as Id, a_4.AGE as Age, a_4.FRST_NM as FirstName, a_4.LAST_NM as LastName, a_4.MID_INIT as MiddleInitial
-				from dbo.Person as a_4
-				where (a_2.Col1 = a_4.FRST_NM)
-				order by a_4.FRST_NM asc, a_4.LAST_NM asc
-			) as a_3
-";
-            Test("Queryable Selecting Grouped Row Test", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
+                var q = people
+                .GroupBy(e => e.FirstName)
+                .Select(
+                g => g.OrderBy(e => e.FirstName)
+                .ThenBy(e => e.LastName)
+                .FirstOrDefault())
+                ;
+                //.SelectMany(e => e.Select(z => z.GoodsSerial));
+                return q;
+            },
+                @"
+SELECT t1.Id AS Id, t1.Age AS Age, t1.FirstName AS FirstName, t1.LastName AS LastName, t1.MiddleInitial AS MiddleInitial
+FROM (
+SELECT t2.FRST_NM AS Col1
+FROM dbo.Person AS t2
+GROUP BY t2.FRST_NM
+) AS t3
+OUTER APPLY (
+SELECT TOP (1) t4.ID AS Id, t4.AGE AS Age, t4.FRST_NM AS FirstName, t4.LAST_NM AS LastName, t4.MID_INIT AS MiddleInitial
+FROM dbo.Person AS t4
+WHERE (t3.Col1 = t4.FRST_NM)
+ORDER BY t4.FRST_NM ASC, t4.LAST_NM ASC
+) AS t1");
         }
 
         [TestMethod]
         public void Queryable_Selecting_Grouped_1()
         {
-            var people = new Queryable<Person>(queryProvider);
-            var q = people
-                        .Select(
-                            p => new
-                            {
-                                p.FirstName,
-                                FullName = p.FirstName + " " + p.MiddleInitial + " " + p.LastName
-                            })
-                        .GroupBy(p => p.FirstName)
-                        .Select(g => g.First())
-                        .Take(1);
-            string expectedResult = @"
-select top (1) a_4.FirstName as FirstName, a_4.FullName as FullName
-	from (
-			select a_2.FirstName as Col1
-			from (
-					select a_1.FRST_NM as FirstName, ((((a_1.FRST_NM + ' ') + a_1.MID_INIT) + ' ') + a_1.LAST_NM) as FullName
-					from dbo.Person as a_1
-				) as a_2
-			group by a_2.FirstName
-		) as a_3
-			outer apply (
-				select top (1) a_5.FirstName as FirstName, a_5.FullName as FullName
-				from (
-						select a_1.FRST_NM as FirstName, ((((a_1.FRST_NM + ' ') + a_1.MID_INIT) + ' ') + a_1.LAST_NM) as FullName
-						from dbo.Person as a_1
-					) as a_5
-				where (a_3.Col1 = a_5.FirstName)
-			) as a_4
-";
-            Test("Queryable Selecting Grouped Row Test-1", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
+                var q = people
+                .Select(
+                p => new
+                {
+                p.FirstName,
+                FullName = p.FirstName + " " + p.MiddleInitial + " " + p.LastName
+                })
+                .GroupBy(p => p.FirstName)
+                .Select(g => g.First())
+                .Take(1);
+                return q;
+            },
+                @"
+SELECT TOP (1) t1.FirstName AS FirstName, t1.FullName AS FullName
+FROM (
+SELECT t2.FirstName AS Col1
+FROM (
+SELECT t3.FRST_NM AS FirstName, ((((t3.FRST_NM + @p0) + t3.MID_INIT) + @p1) + t3.LAST_NM) AS FullName
+FROM dbo.Person AS t3
+) AS t2
+GROUP BY t2.FirstName
+) AS t4
+OUTER APPLY (
+SELECT TOP (1) t5.FirstName AS FirstName, t5.FullName AS FullName
+FROM (
+SELECT t3.FRST_NM AS FirstName, ((((t3.FRST_NM + @p2) + t3.MID_INIT) + @p3) + t3.LAST_NM) AS FullName
+FROM dbo.Person AS t3
+) AS t5
+WHERE (t4.Col1 = t5.FirstName)
+) AS t1");
         }
 
         [TestMethod]
         public void Queryable_Selecting_Grouped_2()
         {
-            var people = new Queryable<Person>(queryProvider);
-            var q = people
-                        .Where(e => e.MiddleInitial == "Q" && e.Age == 20)
-                        .Select(p1 => new { p1.LastName, CP = new { p1.FirstName, p1.Id } })
-                        .GroupBy(e => e.LastName)
-                        .Select(g => g.First().CP.FirstName)
-                        .OrderBy(e => e.Length);
-            string expectedResult = @"
-select (
-			select top (1) a_4.FirstName as Col1
-			from (
-					select a_3.FirstName as FirstName, a_3.Id as Id
-					from (
-							select a_1.LAST_NM as LastName, a_1.FRST_NM as FirstName, a_1.ID as Id
-							from dbo.Person as a_1
-							where ((a_1.MID_INIT = 'Q') and (a_1.AGE = 20))
-						) as a_3
-					where (a_2.LastName = a_3.LastName)
-				) as a_4
-		) as Col1
-	from (
-			select a_1.LAST_NM as LastName, a_1.FRST_NM as FirstName, a_1.ID as Id
-			from dbo.Person as a_1
-			where ((a_1.MID_INIT = 'Q') and (a_1.AGE = 20))
-		) as a_2
-	group by a_2.LastName
-	order by CharLength((
-			select top (1) a_4.FirstName as Col1
-			from (
-					select a_3.FirstName as FirstName, a_3.Id as Id
-					from (
-							select a_1.LAST_NM as LastName, a_1.FRST_NM as FirstName, a_1.ID as Id
-							from dbo.Person as a_1
-							where ((a_1.MID_INIT = 'Q') and (a_1.AGE = 20))
-						) as a_3
-					where (a_2.LastName = a_3.LastName)
-				) as a_4
-		)) asc
-";
-            Test("Queryable Selecting Grouped Row Test-2", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
+                var q = people
+                .Where(e => e.MiddleInitial == "Q" && e.Age == 20)
+                .Select(p1 => new { p1.LastName, CP = new { p1.FirstName, p1.Id } })
+                .GroupBy(e => e.LastName)
+                .Select(g => g.First().CP.FirstName)
+                .OrderBy(e => e.Length);
+                return q;
+            },
+                @"
+SELECT (
+SELECT TOP (1) t1.FirstName AS Col1
+FROM (
+SELECT t2.FirstName AS FirstName, t2.Id AS Id
+FROM (
+SELECT t3.LAST_NM AS LastName, t3.FRST_NM AS FirstName, t3.ID AS Id
+FROM dbo.Person AS t3
+WHERE ((t3.MID_INIT = @p0) AND (t3.AGE = @p1))
+) AS t2
+WHERE (t4.LastName = t2.LastName)
+) AS t1
+) AS Col1
+FROM (
+SELECT t3.LAST_NM AS LastName, t3.FRST_NM AS FirstName, t3.ID AS Id
+FROM dbo.Person AS t3
+WHERE ((t3.MID_INIT = @p2) AND (t3.AGE = @p3))
+) AS t4
+GROUP BY t4.LastName
+ORDER BY CharLength((
+SELECT TOP (1) t1.FirstName AS Col1
+FROM (
+SELECT t2.FirstName AS FirstName, t2.Id AS Id
+FROM (
+SELECT t3.LAST_NM AS LastName, t3.FRST_NM AS FirstName, t3.ID AS Id
+FROM dbo.Person AS t3
+WHERE ((t3.MID_INIT = @p4) AND (t3.AGE = @p5))
+) AS t2
+WHERE (t4.LastName = t2.LastName)
+) AS t1
+)) ASC",
+                sqlServer: @"
+SELECT (
+SELECT TOP (1) t1.FirstName AS Col1
+FROM (
+SELECT t2.FirstName AS FirstName, t2.Id AS Id
+FROM (
+SELECT t3.LAST_NM AS LastName, t3.FRST_NM AS FirstName, t3.ID AS Id
+FROM dbo.Person AS t3
+WHERE ((t3.MID_INIT = @p0) AND (t3.AGE = @p1))
+) AS t2
+WHERE (t4.LastName = t2.LastName)
+) AS t1
+) AS Col1
+FROM (
+SELECT t3.LAST_NM AS LastName, t3.FRST_NM AS FirstName, t3.ID AS Id
+FROM dbo.Person AS t3
+WHERE ((t3.MID_INIT = @p2) AND (t3.AGE = @p3))
+) AS t4
+GROUP BY t4.LastName
+ORDER BY LEN((
+SELECT TOP (1) t1.FirstName AS Col1
+FROM (
+SELECT t2.FirstName AS FirstName, t2.Id AS Id
+FROM (
+SELECT t3.LAST_NM AS LastName, t3.FRST_NM AS FirstName, t3.ID AS Id
+FROM dbo.Person AS t3
+WHERE ((t3.MID_INIT = @p4) AND (t3.AGE = @p5))
+) AS t2
+WHERE (t4.LastName = t2.LastName)
+) AS t1
+)) ASC");
         }
 
         [TestMethod]
         public void Queryable_Selecting_Grouped_3()
         {
-            var peopleList = new Queryable<Person>(queryProvider);
-            var shoeList = new Queryable<Shoes>(queryProvider);
-            var q = (from person in peopleList
-                     join shoes in shoeList on person.Age equals shoes.Age
-                     group shoes by shoes.Style
-                    into people
-                     select new
-                     {
-                         people.Key,
-                         Style = people.Select(p => p.Style).FirstOrDefault(),
-                         Count = people.Count()
-                     });
-            string expectedResult = @"
-select a_2.Style as Key, (
-			select top (1) a_5.Style as Col1
-			from (
-					select a_4.Id as Id, a_4.Age as Age, a_4.Style as Style, a_4.PersonId as PersonId
-					from dbo.Person as a_3
-							inner join Shoes as a_4 on (a_3.Age = a_4.Age)
-					where (a_2.Style = a_4.Style)
-				) as a_5
-		) as Style, Count(1) as Count
-	from dbo.Person as a_1
-			inner join Shoes as a_2 on (a_1.Age = a_2.Age)
-	group by a_2.Style
-";
-            Test("Queryable Selecting Grouped Row Test-3", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var peopleList = db.CreateQuery<Person>();
+                var shoeList = db.CreateQuery<Shoes>();
+                var q = (from person in peopleList
+                join shoes in shoeList on person.Age equals shoes.Age
+                group shoes by shoes.Style
+                into people
+                select new
+                {
+                people.Key,
+                Style = people.Select(p => p.Style).FirstOrDefault(),
+                Count = people.Count()
+                });
+                return q;
+            },
+                @"
+SELECT t1.Style AS Key, (
+SELECT TOP (1) t2.Style AS Col1
+FROM (
+SELECT t3.Id AS Id, t3.Age AS Age, t3.Style AS Style, t3.PersonId AS PersonId
+FROM dbo.Person AS t4
+INNER JOIN Shoes AS t3 ON (t4.AGE = t3.Age)
+WHERE (t1.Style = t3.Style)
+) AS t2
+) AS Style, Count(1) AS Count
+FROM dbo.Person AS t5
+INNER JOIN Shoes AS t1 ON (t5.AGE = t1.Age)
+GROUP BY t1.Style");
         }
 
         [TestMethod]
         public void Queryable_Selecting_Grouped_4()
         {
-            var people = new Queryable<Person>(queryProvider);
-            var q = people
-                    .GroupBy(e => e.FirstName)
-                    .Select(g => g.First().LastName)
-                    .OrderBy(e => e);
-            string expectedResult = @"
-select (
-			select top (1) a_2.LAST_NM as Col1
-			from dbo.Person as a_2
-			where (a_1.FRST_NM = a_2.FRST_NM)
-		) as Col1
-	from dbo.Person as a_1
-	group by a_1.FRST_NM
-	order by Col1 asc
-";
-            Test("Queryable Selecting Grouped Row Test-4", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
+                var q = people
+                .GroupBy(e => e.FirstName)
+                .Select(g => g.First().LastName)
+                .OrderBy(e => e);
+                return q;
+            },
+                @"
+SELECT (
+SELECT TOP (1) t1.LAST_NM AS Col1
+FROM dbo.Person AS t1
+WHERE (t2.FRST_NM = t1.FRST_NM)
+) AS Col1
+FROM dbo.Person AS t2
+GROUP BY t2.FRST_NM
+ORDER BY Col1 ASC");
         }
 
         [TestMethod]
         public void Queryable_Selecting_Grouped_5()
         {
-            var people = new Queryable<Person>(queryProvider);
-            var q = people
-                        .Where(e => e.Age == 20)
-                        .GroupBy(e => e.Id)
-                        .Select(g => g.First().MiddleInitial)
-                        .OrderBy(e => e);
-            string expectedResult = @"
-select (
-			select top (1) a_2.MID_INIT as Col1
-			from dbo.Person as a_2
-			where (a_2.AGE = 20)
-				 and (a_1.ID = a_2.ID)
-		) as Col1
-	from dbo.Person as a_1
-	where (a_1.AGE = 20)
-	group by a_1.ID
-	order by Col1 asc
-";
-            Test("Queryable Selecting Grouped Row Test-5", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
+                var q = people
+                .Where(e => e.Age == 20)
+                .GroupBy(e => e.Id)
+                .Select(g => g.First().MiddleInitial)
+                .OrderBy(e => e);
+                return q;
+            },
+                @"
+SELECT (
+SELECT TOP (1) t1.MID_INIT AS Col1
+FROM dbo.Person AS t1
+WHERE (t1.AGE = @p0) AND (t2.ID = t1.ID)
+) AS Col1
+FROM dbo.Person AS t2
+WHERE (t2.AGE = @p1)
+GROUP BY t2.ID
+ORDER BY Col1 ASC");
         }
 
         [TestMethod]
         public void Queryable_Selecting_Grouped_6()
         {
-            var people = new Queryable<Person>(queryProvider);
-            var size = 11;
-            var q = people
-                        .Where(
-                            p1 => p1.NavFeet().Size == size
-                                 && p1.MiddleInitial != null
-                                 && p1.NavFeet().Id != 1)
-                        .GroupBy(
-                            p2 => new
-                            {
-                                p2.NavFeet().Size,
-                                p2.NavFeet().Person.LastName
-                            })
-                        .Select(
-                            g => new
-                            {
-                                g.Key.LastName,
-                                g.Key.Size,
-                                Min = g.Min(p3 => p3.NavFeet().Size),
-                            });
-            string expectedResult = @"
-select Person_3.LAST_NM as LastName, NavFeet_2.Size as Size, Min(NavFeet_2.Size) as Min
-	from dbo.Person as a_1
-			left join Feet as NavFeet_2 on (a_1.ID = NavFeet_2.PersonId)
-			left join dbo.Person as Person_3 on (Person_3.ID = NavFeet_2.Id)
-	where (((NavFeet_2.Size = 11) and (a_1.MID_INIT is not null)) and (NavFeet_2.Id <> 1))
-	group by NavFeet_2.Size, Person_3.LAST_NM
-";
-            Test("Queryable Selecting Grouped Row Test-6", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
+                var size = 11;
+                var q = people
+                .Where(
+                p1 => p1.NavFeet().Size == size
+                && p1.MiddleInitial != null
+                && p1.NavFeet().Id != 1)
+                .GroupBy(
+                p2 => new
+                {
+                p2.NavFeet().Size,
+                p2.NavFeet().Person.LastName
+                })
+                .Select(
+                g => new
+                {
+                g.Key.LastName,
+                g.Key.Size,
+                Min = g.Min(p3 => p3.NavFeet().Size),
+                });
+                return q;
+            },
+                @"
+SELECT t1.LAST_NM AS LastName, t2.Size AS Size, Min(t2.Size) AS Min
+FROM dbo.Person AS t3
+LEFT JOIN Feet AS t2 ON (t3.ID = t2.PersonId)
+LEFT JOIN dbo.Person AS t1 ON (t1.ID = t2.Id)
+WHERE (((t2.Size = @p0) AND (t3.MID_INIT IS NOT NULL)) AND (t2.Id <> @p1))
+GROUP BY t2.Size, t1.LAST_NM");
         }
 
         [TestMethod]
         public void Queryable_Selecting_Grouped_9()
         {
-            var peopleList = new Queryable<Person>(queryProvider);
-            var shoesList = new Queryable<Shoes>(queryProvider);
-            var q = from Person person1
-                  in from Person person2
-                         in peopleList
+            SqlAssert.Fails<NotSupportedException>(db =>
+            {
+                var peopleList = db.CreateQuery<Person>();
+                var shoesList = db.CreateQuery<Shoes>();
+                var q = from Person person1
+                      in from Person person2
+                             in peopleList
                      select person2
                     join Shoes shoes
                         in shoesList
@@ -788,29 +829,9 @@ select Person_3.LAST_NM as LastName, NavFeet_2.Size as Size, Min(NavFeet_2.Size)
                                              }
                         };
 
-            string expectedResult = @"
-select a_2.Id as Id, a_3.Age as Age, a_3.Style as Style, Queryable: {
-		(
-				select a_6.Id as Id, a_6.Style as Style, a_6.Age as Age
-				from (
-						select a_5.Id as Id, a_5.Age as Age, a_5.Style as Style, a_5.PersonId as PersonId
-						from (
-								select a_1.ID as Id, a_1.AGE as Age, a_1.FRST_NM as FirstName, a_1.LAST_NM as LastName, a_1.MID_INIT as MiddleInitial
-								from dbo.Person as a_1
-							) as a_4
-								inner join Shoes as a_5 on (a_4.Age = a_5.Age)
-						where (((a_2.Id = a_4.Id) and (a_3.Style = a_5.Style)) and (a_3.Age = a_5.Age))
-					) as a_6
-			)
-		} as Values
-	from (
-			select a_1.ID as Id, a_1.AGE as Age, a_1.FRST_NM as FirstName, a_1.LAST_NM as LastName, a_1.MID_INIT as MiddleInitial
-			from dbo.Person as a_1
-		) as a_2
-			inner join Shoes as a_3 on (a_2.Age = a_3.Age)
-	group by a_2.Id, a_3.Style, a_3.Age
-";
-            Test("Queryable Selecting Grouped Row Test-9", q.Expression, expectedResult);
+                return q;
+            },
+                "projection of a grouped query", "cannot be loaded as a separate query");
         }
     }
 }

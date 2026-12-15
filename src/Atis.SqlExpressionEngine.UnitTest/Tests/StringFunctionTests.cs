@@ -12,75 +12,74 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void String_Concat_method_test()
         {
-            var q = queryProvider.Select(() => new { C1 = string.Concat(new object[] { "1", 2, "3" }), C2 = string.Concat("abc", "def") });
-            string expectedResult = @"
-select	a_1.C1 as C1, a_1.C2 as C2
-from	(
-    select	Concat('1', 2, '3') as C1, Concat('abc', 'def') as C2
-) as a_1";
-
-            Test("String concat method test", q.Expression, expectedResult);
+            SqlAssert.Query(db => db.Source().Select(() => new { C1 = string.Concat(new object[] { "1", 2, "3" }), C2 = string.Concat("abc", "def") }),
+                @"
+SELECT t1.C1 AS C1, t1.C2 AS C2
+FROM (SELECT Concat(@p0, @p1, @p2) AS C1, Concat(@p3, @p4) AS C2) AS t1",
+                sqlServer: @"
+SELECT t1.C1 AS C1, t1.C2 AS C2
+FROM (SELECT CONCAT(@p0, @p1, @p2) AS C1, CONCAT(@p3, @p4) AS C2) AS t1");
         }
 
         [TestMethod]
         public void String_Join_method_test()
         {
-            var q = queryProvider.Select(() => new { C1 = string.Join(", ", new object[] { "1", 2, "3" }), C2 = string.Join(", ", new string[] { "abc", "def" }) });
-            string expectedResult = @"
-select	a_1.C1 as C1, a_1.C2 as C2
-from	(
-    select	Join('1', 2, '3', ', ') as C1, Join('abc', 'def', ', ') as C2    		
-) as a_1
-";
-            Test("String join method test", q.Expression, expectedResult);
+            SqlAssert.Query(db => db.Source().Select(() => new { C1 = string.Join(", ", new object[] { "1", 2, "3" }), C2 = string.Join(", ", new string[] { "abc", "def" }) }),
+                @"
+SELECT t1.C1 AS C1, t1.C2 AS C2
+FROM (SELECT Join(@p0, @p1, @p2, @p3) AS C1, Join(@p4, @p5, @p6) AS C2) AS t1",
+                sqlServer: @"
+SELECT t1.C1 AS C1, t1.C2 AS C2
+FROM (SELECT CONCAT_WS(@p0, @p1, @p2, @p3) AS C1, CONCAT_WS(@p4, @p5, @p6) AS C2) AS t1");
         }
 
         [TestMethod]
         public void ToString_method_should_translate_to_cast_test()
         {
-            var q = queryProvider.Select(() => new { C1 = 123.ToString(), C2 = 123.456.ToString() });
-            string expectedResult = @"
-select	a_1.C1 as C1, a_1.C2 as C2
-from	(
-    select	cast(123 as NonUnicodeString(max)) as C1, cast(123.456 as NonUnicodeString(max)) as C2    		
-) as a_1
-";
-            Test("ToString method test", q.Expression, expectedResult);
+            SqlAssert.Query(db => db.Source().Select(() => new { C1 = 123.ToString(), C2 = 123.456.ToString() }),
+                @"
+SELECT t1.C1 AS C1, t1.C2 AS C2
+FROM (SELECT CAST(@p0 AS NonUnicodeString(MAX)) AS C1, CAST(@p1 AS NonUnicodeString(MAX)) AS C2) AS t1");
         }
 
         [TestMethod]
         public void String_compare()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students.Where(x => string.Compare(x.Name, "A") > 0);
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-	from	Student as a_1
-	where	(a_1.Name > 'A')
-";
-
-            Test("String compare", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students.Where(x => string.Compare(x.Name, "A") > 0);
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (t1.Name > @p0)");
         }
 
         [TestMethod]
         public void String_CompareTo()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students.Where(x => x.Name.CompareTo("A") >= 0);
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-	from	Student as a_1
-	where	(a_1.Name >= 'A')
-";
-            Test("String CompareTo", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students.Where(x => x.Name.CompareTo("A") >= 0);
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (t1.Name >= @p0)");
         }
 
         [TestMethod]
         public void String_different_method_calls()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students.Select(x => new
+            SqlAssert.Query(db =>
             {
+                var students = db.CreateQuery<Student>();
+                var q = students.Select(x => new
+                {
                 C1 = x.Name.Trim(),
                 C2 = x.Name.TrimStart(),
                 C3 = x.Name.TrimEnd(),
@@ -91,28 +90,41 @@ select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1
                 C8 = x.Name.ToLower(),
                 C9 = x.Name.Substring(4),
                 C10 = x.Name.Substring(6, 3),
-            });
-            string expectedResult = @"
-select	Trim(a_1.Name) as C1, TrimStart(a_1.Name) as C2, TrimEnd(a_1.Name) as C3, CharIndex(a_1.Name, 'a') as C4, CharLength(a_1.Name) as C5, Replace(a_1.Name, 'a', 'b') as C6, ToUpper(a_1.Name) as C7, ToLower(a_1.Name) as C8, SubString(a_1.Name, 4) as C9, SubString(a_1.Name, 6, 3) as C10
-	from	Student as a_1
-";
-
-            Test("String Trim call", q.Expression, expectedResult);
+                });
+                return q;
+            },
+                @"
+SELECT Trim(t1.Name) AS C1, TrimStart(t1.Name) AS C2, TrimEnd(t1.Name) AS C3, CharIndex(t1.Name, @p0) AS C4, CharLength(t1.Name) AS C5, Replace(t1.Name, @p1, @p2) AS C6, ToUpper(t1.Name) AS C7, ToLower(t1.Name) AS C8, SubString(t1.Name, @p3) AS C9, SubString(t1.Name, @p4, @p5) AS C10
+FROM Student AS t1",
+                sqlServer: @"
+SELECT TRIM(t1.Name) AS C1, LTRIM(t1.Name) AS C2, RTRIM(t1.Name) AS C3, CHARINDEX(@p0, t1.Name) - 1 AS C4, LEN(t1.Name) AS C5, REPLACE(t1.Name, @p1, @p2) AS C6, UPPER(t1.Name) AS C7, LOWER(t1.Name) AS C8, SUBSTRING(t1.Name, (@p3) + 1, LEN(t1.Name)) AS C9, SUBSTRING(t1.Name, (@p4) + 1, @p5) AS C10
+FROM Student AS t1");
         }
 
         [TestMethod]
         public void String_Aggregate_function_test()
         {
-            var employees = new Queryable<Employee>(queryProvider);
-            var employeeDegrees = new Queryable<EmployeeDegree>(queryProvider);
-            var q = from e in employees
-                    join ed in employeeDegrees
+            SqlAssert.Query(db => from e in db.CreateQuery<Employee>()
+                    join ed in db.CreateQuery<EmployeeDegree>()
                                     .GroupBy(x => x.EmployeeId)
                                     .Select(x => new { EmployeeId = x.Key, Degrees = string.Join(", ", x.Select(y => y.Degree)) })
                                     on e.EmployeeId equals ed.EmployeeId
-                    select new { e.EmployeeId, e.Name, ed.Degrees };
-            string expectedResult = null;
-            Test("String Aggregate function test", q.Expression, expectedResult);
+                    select new { e.EmployeeId, e.Name, ed.Degrees }, @"
+SELECT t1.EmployeeId AS EmployeeId, t1.Name AS Name, t2.Degrees AS Degrees
+FROM Employee AS t1
+INNER JOIN (
+SELECT t3.EmployeeId AS EmployeeId, JoinAggregate(t3.Degree, @p0) AS Degrees
+FROM EmployeeDegree AS t3
+GROUP BY t3.EmployeeId
+) AS t2 ON (t1.EmployeeId = t2.EmployeeId)",
+                sqlServer: @"
+SELECT t1.EmployeeId AS EmployeeId, t1.Name AS Name, t2.Degrees AS Degrees
+FROM Employee AS t1
+INNER JOIN (
+SELECT t3.EmployeeId AS EmployeeId, STRING_AGG(t3.Degree, @p0) AS Degrees
+FROM EmployeeDegree AS t3
+GROUP BY t3.EmployeeId
+) AS t2 ON (t1.EmployeeId = t2.EmployeeId)");
         }
     }
 }

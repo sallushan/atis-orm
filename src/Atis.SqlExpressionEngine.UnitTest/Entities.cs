@@ -6,6 +6,7 @@ using System.Linq.Expressions;
 
 namespace Atis.SqlExpressionEngine.UnitTest
 {
+    [DbTable]
     public class Student
     {
         public string StudentId { get; set; }
@@ -22,11 +23,13 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public bool? HasScholarship { get; set; }
     }
 
+    [DbTable]
     public class StudentExtension : Student
     {
         public bool IsDeleted { get; set; }
     }
 
+    [DbTable]
     class StudentAttendance
     {
         public Guid RowID { get; set; }
@@ -37,6 +40,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
     }
 
 
+    [DbTable]
     public class StudentGrade
     {
         public string RowId { get; set; }
@@ -49,6 +53,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public IQueryable<StudentGradeDetail>? NavStudentGradeDetails { get; set; }
     }
 
+    [DbTable]
     public class StudentGradeDetail
     {
         public string RowId { get; set; }
@@ -58,6 +63,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public int? TotalMarks { get; set; }
     }
 
+    [DbTable]
     public class ItemBase
     {
         public string ItemId { get; set; }
@@ -82,6 +88,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Func<ItemPart> NavFirstPart { get; set; }
     }
 
+    [DbTable]
     public class ItemPart
     {
         public Guid RowId { get; set; }
@@ -89,12 +96,14 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public string PartNumber { get; set; }
     }
 
+    [DbTable]
     public class ItemMoreInfo
     {
         public string ItemId { get; set; }
         public string TrackingType { get; set; }
     }
 
+    [DbTable]
     public class Equipment
     {
         public string EquipId { get; set; }
@@ -105,6 +114,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Func<ItemExtension>? NavItem { get; set; }
     }
 
+    [DbTable]
     public class Component
     {
         public string CompId { get; set; }
@@ -147,6 +157,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public static readonly Func<Employee, string> CalcFullNameCompiled = CalcFullNameExpression.Compile();
     }
 
+    [DbTable]
     public class EmployeeExtension : Employee
     {
         public string Designation { get; set; } = null!;
@@ -166,6 +177,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Func<Employee> NavEmployee { get; set; }
     }
 
+    [DbTable]
     public class Marksheet
     {
         public Guid RowId { get; set; }
@@ -187,6 +199,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public static readonly Func<Marksheet, decimal?> CalcPercentageCompiled = CalcPercentageExpression.Compile();
     }
 
+    [DbTable]
     public class Customer
     {
         public Guid RowId { get; set; }
@@ -198,6 +211,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public IQueryable<Invoice> NavInvoices { get; set; }
     }
 
+    [DbTable]
     public class Invoice
     {
         public Guid RowId { get; set; }
@@ -229,6 +243,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Func<InvoiceDetail> NavTop2Lines { get; set; }
     }
 
+    [DbTable]
     public class InvoiceDetail
     {
         public Guid RowId { get; set; }
@@ -245,6 +260,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Func<ItemBase> NavItem { get; set; }
     }
 
+    [DbTable]
     public class ItemInventoryTransaction
     {
         public Guid RowId { get; set; }
@@ -260,6 +276,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Func<ItemInventoryTransactionSummary> NavSummaryLine { get; set; }
     }
 
+    [DbTable]
     public class ItemInventoryTransactionDetail
     {
         public Guid RowId { get; set; }
@@ -284,6 +301,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Func<ItemInventoryTransaction> NavParentTransaction { get; set; }
     }
 
+    [DbTable]
     public class ItemInventoryTransactionSummary
     {
         public Guid TransactionRowId { get; set; }
@@ -303,6 +321,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
     }
 
 
+    [DbTable]
     public class Asset : IModelWithItem, IModelWithSerial
     {
         public Guid RowId { get; set; }
@@ -313,6 +332,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Func<ItemBase> NavItem { get; set; }
     }
 
+    [DbTable]
     public class Order
     {
         public string OrderID { get; set; }
@@ -320,6 +340,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public DateTime OrderDate { get; set; }
     }
 
+    [DbTable]
     public class OrderDetail
     {
         public string OrderID { get; set; }
@@ -328,6 +349,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
 
     }
 
+    [DbTable]
     public class BenchStock_Requisition
     {
         public string DOC_NUM { get; set; }
@@ -348,6 +370,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public string UpdatedByPID { get; set; }
     }
 
+    [DbTable]
     public class BenchStock_RequisitionLine
     {
         public Guid RowID { get; set; }
@@ -373,6 +396,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public string BenchStockDoc_Status { get; set; }
     }
 
+    [DbTable]
     public class SiteBase 
     {
         public System.String LOCNCODE { get; set; }
@@ -390,6 +414,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public System.String FAXNUMBR { get; set; }
     }
 
+    [DbTable]
     public partial class MSTR_PID
     {
         public System.String PID { get; set; }
@@ -406,6 +431,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public System.DateTime? DOB { get; set; }
     }
 
+    [DbTable]
     public class MasterLookup
     {
         public System.String LU_Key { get; set; }
@@ -416,6 +442,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
     }
 
 
+    [DbTable]
     class PlanTable
     {
         public int ID { get; set; }
@@ -445,6 +472,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public IQueryable<Shoes> NavShoes { get; set; }
     }
 
+    [DbTable]
     public class Shoes
     {
         public int Id { get; set; }
@@ -455,6 +483,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Person Person { get; set; }
     }
 
+    [DbTable]
     public class Feet
     {
         public int Id { get; set; }
@@ -464,6 +493,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public Person Person { get; set; }
     }
 
+    [DbTable]
     public class SiteExtension
     {
         public string SiteId { get; set; }
@@ -471,6 +501,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
         public string AttributeValue { get; set; }
     }
 
+    [DbTable]
     public class SiteAuthorizationSetting
     {
         public Guid RowId { get; set; }

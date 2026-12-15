@@ -50,6 +50,77 @@ namespace Atis.Orm.SqlServer
         /// <summary>The counterpart of <see cref="GetTrueLiteral"/>.</summary>
         protected override string GetFalseLiteral() => "cast(0 as bit)";
 
+        // SQL Server has no tick date part. A tick is 100 nanoseconds, so ticks are written with parts SQL Server does
+        // have. The date operand is cast to datetime2 because DATEADD refuses nanoseconds on a datetime, which is what a
+        // DateTime parameter is sent as. An operand that appears more than once in the output is translated once per
+        // occurrence, the same rule TranslateStringFunction follows, so every placeholder stays in position.
+
+        private const string TicksPerDay = "864000000000";
+        private const string TicksPerSecond = "10000000";
+
+        /// <summary>
+        ///     <c>DATEADD</c> takes an int, and ticks outrun an int within two seconds, so a tick count is split into
+        ///     days, seconds and nanoseconds, each of which fits.
+        /// </summary>
+        protected override void TranslateDateAdd(SqlDateAddExpression node)
+        {
+            if (node.DatePart != SqlDatePart.Tick)
+            {
+                base.TranslateDateAdd(node);
+                return;
+            }
+
+            this.Append("DATEADD(NANOSECOND, CAST((");
+            this.TranslateExpression(node.Interval);
+            this.Append($") % {TicksPerSecond} * 100 AS int), DATEADD(SECOND, CAST((");
+            this.TranslateExpression(node.Interval);
+            this.Append($") % {TicksPerDay} / {TicksPerSecond} AS int), DATEADD(DAY, CAST((");
+            this.TranslateExpression(node.Interval);
+            this.Append($") / {TicksPerDay} AS int), CAST(");
+            this.TranslateExpression(node.DateExpression);
+            this.Append(" AS datetime2(7)))))");
+        }
+
+        /// <summary>
+        ///     The ticks between two dates: whole microseconds (<c>DATEDIFF_BIG</c> counts boundaries, so this is exact),
+        ///     times ten, plus the difference of the sub-microsecond parts. Nanoseconds alone would overflow a bigint
+        ///     after 292 years.
+        /// </summary>
+        protected override void TranslateDateSubtract(SqlDateSubtractExpression node)
+        {
+            if (node.DatePart != SqlDatePart.Tick)
+            {
+                base.TranslateDateSubtract(node);
+                return;
+            }
+
+            this.Append("(DATEDIFF_BIG(MICROSECOND, CAST(");
+            this.TranslateExpression(node.StartDate);
+            this.Append(" AS datetime2(7)), CAST(");
+            this.TranslateExpression(node.EndDate);
+            this.Append(" AS datetime2(7))) * 10 + (DATEPART(NANOSECOND, CAST(");
+            this.TranslateExpression(node.EndDate);
+            this.Append(" AS datetime2(7))) % 1000 - DATEPART(NANOSECOND, CAST(");
+            this.TranslateExpression(node.StartDate);
+            this.Append(" AS datetime2(7))) % 1000) / 100)");
+        }
+
+        /// <summary>The ticks since 0001-01-01, which is what <see cref="DateTime.Ticks"/> counts.</summary>
+        protected override void TranslateDatePart(SqlDatePartExpression node)
+        {
+            if (node.DatePart != SqlDatePart.Tick)
+            {
+                base.TranslateDatePart(node);
+                return;
+            }
+
+            this.Append("(DATEDIFF_BIG(MICROSECOND, CAST('00010101' AS datetime2(7)), CAST(");
+            this.TranslateExpression(node.DateExpression);
+            this.Append(" AS datetime2(7))) * 10 + DATEPART(NANOSECOND, CAST(");
+            this.TranslateExpression(node.DateExpression);
+            this.Append(" AS datetime2(7))) % 1000 / 100)");
+        }
+
         /// <summary>
         ///     SQL Server runs <c>ROWS</c> with any bound, but <c>RANGE</c> only with UNBOUNDED and CURRENT ROW. It rejects
         ///     <c>RANGE 3 PRECEDING</c> at run time with a message that does not name the cause, so it is refused here.

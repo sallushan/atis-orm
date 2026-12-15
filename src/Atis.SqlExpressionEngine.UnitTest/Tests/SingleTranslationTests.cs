@@ -16,59 +16,59 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Single_takes_top_2()
         {
-            Expression<Func<object>> q = () => queryProvider.DataSet<Student>().Single();
-            Test("Single", q.Body, @"
-select top (2) a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-	from Student as a_1");
+            SqlAssert.Call(db => db.CreateQuery<Student>().Single(),
+                @"
+SELECT TOP (2) t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1");
         }
 
         [TestMethod]
         public void Single_with_predicate_filters_then_takes_top_2()
         {
-            Expression<Func<object>> q = () => queryProvider.DataSet<Student>().Single(x => x.StudentId == "5");
-            Test("Single(pred)", q.Body, @"
-select top (2) a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-	from Student as a_1
-	where (a_1.StudentId = '5')");
+            SqlAssert.Call(db => db.CreateQuery<Student>().Single(x => x.StudentId == "5"),
+                @"
+SELECT TOP (2) t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (t1.StudentId = @p0)");
         }
 
         [TestMethod]
         public void SingleOrDefault_with_predicate_is_the_same_statement_as_Single()
         {
-            Expression<Func<object>> q = () => queryProvider.DataSet<Student>().SingleOrDefault(x => x.StudentId == "5");
-            Test("SingleOrDefault(pred)", q.Body, @"
-select top (2) a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-	from Student as a_1
-	where (a_1.StudentId = '5')");
+            SqlAssert.Call(db => db.CreateQuery<Student>().SingleOrDefault(x => x.StudentId == "5"),
+                @"
+SELECT TOP (2) t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (t1.StudentId = @p0)");
         }
 
         [TestMethod]
         public void Single_after_Select_reads_the_scalar_column()
         {
-            Expression<Func<object>> q = () => queryProvider.DataSet<Student>().Select(x => x.StudentId).Single();
-            Test("Single after Select", q.Body, @"
-select top (2) a_1.StudentId as Col1
-	from Student as a_1");
+            SqlAssert.Call(db => db.CreateQuery<Student>().Select(x => x.StudentId).Single(),
+                @"
+SELECT TOP (2) t1.StudentId AS Col1
+FROM Student AS t1");
         }
 
         [TestMethod]
         public void Single_after_OrderBy_keeps_the_ordering()
         {
-            Expression<Func<object>> q = () => queryProvider.DataSet<Student>().OrderBy(x => x.StudentId).Select(x => x.StudentId).Single();
-            Test("Single after OrderBy", q.Body, @"
-select top (2) a_1.StudentId as Col1
-	from Student as a_1
-	order by a_1.StudentId asc");
+            SqlAssert.Call(db => db.CreateQuery<Student>().OrderBy(x => x.StudentId).Select(x => x.StudentId).Single(),
+                @"
+SELECT TOP (2) t1.StudentId AS Col1
+FROM Student AS t1
+ORDER BY t1.StudentId ASC");
         }
 
         [TestMethod]
         public void First_after_OrderBy_takes_top_1()
         {
-            Expression<Func<object>> q = () => queryProvider.DataSet<Student>().OrderBy(x => x.StudentId).Select(x => x.StudentId).First();
-            Test("First after OrderBy", q.Body, @"
-select top (1) a_1.StudentId as Col1
-	from Student as a_1
-	order by a_1.StudentId asc");
+            SqlAssert.Call(db => db.CreateQuery<Student>().OrderBy(x => x.StudentId).Select(x => x.StudentId).First(),
+                @"
+SELECT TOP (1) t1.StudentId AS Col1
+FROM Student AS t1
+ORDER BY t1.StudentId ASC");
         }
 
         [TestMethod]

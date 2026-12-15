@@ -465,11 +465,10 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
             CreatePersister(provider).Insert(tag);
 
-            string expectedResult = @"
-insert into Tag (Code, Label)
-values ('T1', 'First')
-";
-            Test("Persister Insert All Columns Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+INSERT INTO Tag (Code, Label)
+VALUES (@p0, @p1)");
         }
 
         /// <summary>
@@ -490,12 +489,11 @@ values ('T1', 'First')
 
             CreatePersister(provider, supportsOutput: true).Insert(product);
 
-            string expectedResult = @"
-insert into Product (Name, Category, CreatedBy)
-output inserted.Id as Id, inserted.Rank as Rank, inserted.VersionNo as VersionNo
-values ('Widget', 'Tools', 'sallu')
-";
-            Test("Persister Insert Column Kinds Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+INSERT INTO Product (Name, Category, CreatedBy)
+OUTPUT inserted.Id AS Id, inserted.Rank AS Rank, inserted.VersionNo AS VersionNo
+VALUES (@p0, @p1, @p2)");
         }
 
         /// <summary>The point of the OUTPUT clause: the entity ends up holding what the database chose.</summary>
@@ -663,12 +661,11 @@ values ('Widget', 'Tools', 'sallu')
 
             CreateNoOutputPersister(provider, communication).Insert(new Product { Name = "Widget" });
 
-            string expectedResult = @"
-select	a_1.Rank as Rank, a_1.VersionNo as VersionNo
-from	Product as a_1
-where	(a_1.Id = 42)
-";
-            Test("Persister Read Back Select Test", provider.CapturedExpressions[1], expectedResult);
+            SqlAssert.Captured(provider.CapturedExpressions[1],
+                @"
+SELECT t1.Rank AS Rank, t1.VersionNo AS VersionNo
+FROM Product AS t1
+WHERE (t1.Id = @p0)");
         }
 
         /// <summary>
@@ -837,16 +834,15 @@ where	(a_1.Id = 42)
 
             CreatePersister(provider, supportsOutput: true).Update(product, optimisticConcurrency: true);
 
-            string expectedResult = @"
-update a_1
-	set Name = 'Widget',
-		Category = 'Tools',
-		ModifiedBy = 'sallu'
-output inserted.Rank as Rank, inserted.VersionNo as VersionNo
-from	Product as a_1
-where	((a_1.Id = 7) and (a_1.VersionNo = 1))
-";
-            Test("Persister Update Column Kinds Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+UPDATE t1
+SET Name = @p0,
+	Category = @p1,
+	ModifiedBy = @p2
+OUTPUT inserted.Rank AS Rank, inserted.VersionNo AS VersionNo
+FROM Product AS t1
+WHERE ((t1.Id = @p3) AND (t1.VersionNo = @p4))");
         }
 
         /// <summary>Without optimistic concurrency the row version drops out of the predicate entirely.</summary>
@@ -863,16 +859,15 @@ where	((a_1.Id = 7) and (a_1.VersionNo = 1))
 
             CreatePersister(provider, supportsOutput: true).Update(product, optimisticConcurrency: false);
 
-            string expectedResult = @"
-update a_1
-	set Name = 'Widget',
-		Category = 'Tools',
-		ModifiedBy = 'sallu'
-output inserted.Rank as Rank, inserted.VersionNo as VersionNo
-from	Product as a_1
-where	(a_1.Id = 7)
-";
-            Test("Persister Update Without Concurrency Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+UPDATE t1
+SET Name = @p0,
+	Category = @p1,
+	ModifiedBy = @p2
+OUTPUT inserted.Rank AS Rank, inserted.VersionNo AS VersionNo
+FROM Product AS t1
+WHERE (t1.Id = @p3)");
         }
 
         /// <summary>An identity value never changes, so re-reading it after an update is pure cost.</summary>
@@ -943,12 +938,11 @@ where	(a_1.Id = 7)
 
             CreatePersister(provider).Delete(line, optimisticConcurrency: false);
 
-            string expectedResult = @"
-delete a_1
-from	OrderLine as a_1
-where	((a_1.OrderId = 'SO-1') and (a_1.LineNo = 3))
-";
-            Test("Persister Composite Key Delete Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+DELETE t1
+FROM OrderLine AS t1
+WHERE ((t1.OrderId = @p0) AND (t1.LineNo = @p1))");
         }
 
         /// <summary>The row version narrows the delete the same way it narrows an update.</summary>
@@ -960,12 +954,11 @@ where	((a_1.OrderId = 'SO-1') and (a_1.LineNo = 3))
 
             CreatePersister(provider).Delete(product, optimisticConcurrency: true);
 
-            string expectedResult = @"
-delete a_1
-from	Product as a_1
-where	((a_1.Id = 7) and (a_1.VersionNo = 4))
-";
-            Test("Persister Delete With Concurrency Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+DELETE t1
+FROM Product AS t1
+WHERE ((t1.Id = @p0) AND (t1.VersionNo = @p1))");
         }
 
         #endregion
@@ -1139,11 +1132,10 @@ where	((a_1.Id = 7) and (a_1.VersionNo = 4))
             var provider = new CapturingQueryProvider();
             CreatePersister(provider).Insert(new Tag { Code = "T2", Label = "Second" });
 
-            string expectedResult = @"
-insert into Tag (Code, Label)
-values ('T2', 'Second')
-";
-            Test("Persister Insert Second Row Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+INSERT INTO Tag (Code, Label)
+VALUES (@p0, @p1)");
         }
 
         #endregion
@@ -1171,14 +1163,16 @@ values ('T2', 'Second')
 
             CreatePersister(provider, supportsOutput: true).Insert(item);
 
-            string expectedResult = @"
-insert into PricedItem (Name, NetAmt, Curr)
-output inserted.Id as Id, inserted.GrossAmt as Price_Gross
-values ('Bolt', 10, 'USD')
-";
-            Test("Persister Insert Value Object Test", provider.CapturedExpression, expectedResult);
+            
+            
             Assert.AreEqual(5, item.Id);
             Assert.AreEqual(12.5m, item.Price.Gross);
+
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+INSERT INTO PricedItem (Name, NetAmt, Curr)
+OUTPUT inserted.Id AS Id, inserted.GrossAmt AS Price_Gross
+VALUES (@p0, @p1, @p2)");
         }
 
         /// <summary>
@@ -1194,13 +1188,15 @@ values ('Bolt', 10, 'USD')
 
             CreatePersister(provider, supportsOutput: true).Insert(item);
 
-            string expectedResult = @"
-insert into PricedItem (Name, NetAmt, Curr)
-output inserted.Id as Id, inserted.GrossAmt as Price_Gross
-values ('Bolt', null, null)
-";
-            Test("Persister Insert Null Value Object Test", provider.CapturedExpression, expectedResult);
+            
+            
             Assert.IsNull(item.Price, "The database returning NULL for its column must not bring a value object into being.");
+
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+INSERT INTO PricedItem (Name, NetAmt, Curr)
+OUTPUT inserted.Id AS Id, inserted.GrossAmt AS Price_Gross
+VALUES (@p0, @p1, @p2)");
         }
 
         /// <summary>
@@ -1229,17 +1225,19 @@ values ('Bolt', null, null)
 
             CreatePersister(provider, supportsOutput: true).Update(item, optimisticConcurrency: false);
 
-            string expectedResult = @"
-update a_1
-	set Name = 'Bolt',
-		NetAmt = 20,
-		Curr = 'EUR'
-output inserted.GrossAmt as Price_Gross
-from	PricedItem as a_1
-where	(a_1.Id = 5)
-";
-            Test("Persister Update Value Object Test", provider.CapturedExpression, expectedResult);
+            
+            
             Assert.AreEqual(24m, item.Price.Gross);
+
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+UPDATE t1
+SET Name = @p0,
+	NetAmt = @p1,
+	Curr = @p2
+OUTPUT inserted.GrossAmt AS Price_Gross
+FROM PricedItem AS t1
+WHERE (t1.Id = @p3)");
         }
 
         /// <summary>Two rows with a value object each still share one compiled query.</summary>
@@ -1319,14 +1317,16 @@ where	(a_1.Id = 5)
 
             CreateNoOutputPersister(provider, communication).Insert(item);
 
-            string expectedResult = @"
-select	a_1.GrossAmt as Price_Gross
-from	PricedItem as a_1
-where	(a_1.Id = 42)
-";
-            Test("Persister Read Back Value Object Test", provider.CapturedExpressions[1], expectedResult);
+            
+            
             Assert.AreEqual(42, item.Id);
             Assert.AreEqual(12.5m, item.Price.Gross);
+
+            SqlAssert.Captured(provider.CapturedExpressions[1],
+                @"
+SELECT t1.GrossAmt AS Price_Gross
+FROM PricedItem AS t1
+WHERE (t1.Id = @p0)");
         }
 
         [TestMethod]

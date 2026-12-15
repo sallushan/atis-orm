@@ -76,6 +76,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 Console.WriteLine("-----------------------------------------------------------------");
             }
 
+            RecordSideBySide(expectedResult, resultQuery, result);
             printExpressions();
 
             if (expectedResult != null && resultQuery != null)
@@ -122,6 +123,49 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var preprocessor = new OrmExpressionPreprocessorProvider(new Services.TestOrmModel(model), reflectionService, expressionEvaluator, plugins: null);
             expression = preprocessor.Preprocess(expression);
             return expression;
+        }
+
+
+        // TEMPORARY (migration): records the old renderer's SQL next to the ORM translators' SQL so the two can be compared.
+        private static readonly object RecordLock = new object();
+        private static void RecordSideBySide(string expectedOld, string oldRendered, SqlExpression sql)
+        {
+            var path = Environment.GetEnvironmentVariable("ATIS_RECORD");
+            if (string.IsNullOrEmpty(path))
+                return;
+            string key = "?";
+            foreach (var frame in new System.Diagnostics.StackTrace(false).GetFrames() ?? Array.Empty<System.Diagnostics.StackFrame>())
+            {
+                var m = frame.GetMethod();
+                if (m != null && m.GetCustomAttributes(typeof(TestMethodAttribute), true).Length > 0) { key = m.DeclaringType?.Name + "." + m.Name; break; }
+            }
+            static string FormatParam(object v) => v switch
+            {
+                null => "null",
+                DBNull => "null",
+                string s => "'" + s + "'",
+                DateTime d => "'" + d.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "'",
+                Guid g => "'" + g.ToString() + "'",
+                bool b => b ? "1" : "0",
+                _ => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture),
+            };
+            string Render(Atis.Orm.Translation.SqlExpressionTranslatorBase t, out string pars)
+            {
+                try
+                {
+                    var r = t.Translate(sql);
+                    var rendered = new Atis.Orm.Translation.CommandRenderer(new Atis.Orm.SqlServer.SqlDbParameterFactory(new Atis.Orm.SqlServer.SqlDbParameterNameGenerator()))
+                        .Render(r.Fragments, p => p.InitialValue);
+                    pars = string.Join(";", rendered.DbParameters.Select(p => p.ParameterName + "=" + FormatParam(p.Value)));
+                    return rendered.Sql;
+                }
+                catch (Exception ex) { pars = ""; return "ERROR " + ex.GetType().Name + ": " + ex.Message; }
+            }
+            var baseSql = Render(new Atis.Orm.Translation.SqlExpressionTranslatorBase(), out var baseParams);
+            var msSql = Render(new Atis.Orm.SqlServer.SqlServerSqlExpressionTranslator(new Atis.Orm.SqlServer.SqlServerNaming()), out _);
+            string E(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\r", "").Replace("\n", "\\n");
+            lock (RecordLock)
+                File.AppendAllText(path, string.Join("\t", key, E(expectedOld), E(oldRendered), E(baseSql), E(baseParams), E(msSql)) + "\n");
         }
 
         public static void ValidateQueryResults(string convertedQuery, string expectedQuery)

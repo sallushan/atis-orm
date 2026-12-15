@@ -9,159 +9,133 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Join_added_later_in_query_with_new_anonymous_type_created()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
-            .LeftJoin(queryProvider.DataSet<StudentGrade>(), (s, sg) => new { s, sg }, j => j.s.StudentId == j.sg.StudentId)
-            .LeftJoin(queryProvider.DataSet<StudentGradeDetail>(), (ps, gd) => new { s1 = ps.s, sg1 = ps.sg, gd }, j2 => j2.sg1.RowId == j2.gd.StudentGradeRowId)
-            ;
-            var expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship, a_2.RowId as RowId, a_2.StudentId as StudentId_1, a_2.Grade as Grade, a_3.RowId as RowId_1, a_3.StudentGradeRowId as StudentGradeRowId, a_3.SubjectId as SubjectId, a_3.MarksGained as MarksGained, a_3.TotalMarks as TotalMarks
-	from	Student as a_1
-		left join StudentGrade as a_2 on (a_1.StudentId = a_2.StudentId)
-		left join StudentGradeDetail as a_3 on (a_2.RowId = a_3.StudentGradeRowId)
-";
-            Test("Simple Join Test", queryExpression.Body, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Student>()
+            .LeftJoin(db.CreateQuery<StudentGrade>(), (s, sg) => new { s, sg }, j => j.s.StudentId == j.sg.StudentId)
+            .LeftJoin(db.CreateQuery<StudentGradeDetail>(), (ps, gd) => new { s1 = ps.s, sg1 = ps.sg, gd }, j2 => j2.sg1.RowId == j2.gd.StudentGradeRowId),
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship, t2.RowId AS RowId, t2.StudentId AS StudentId_1, t2.Grade AS Grade, t3.RowId AS RowId_1, t3.StudentGradeRowId AS StudentGradeRowId, t3.SubjectId AS SubjectId, t3.MarksGained AS MarksGained, t3.TotalMarks AS TotalMarks
+FROM Student AS t1
+LEFT JOIN StudentGrade AS t2 ON (t1.StudentId = t2.StudentId)
+LEFT JOIN StudentGradeDetail AS t3 ON (t2.RowId = t3.StudentGradeRowId)");
         }
 
         [TestMethod]
         public void Join_added_later_in_query_with_anonymous_type_created_using_LambdaParameter()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
-            .LeftJoin(queryProvider.DataSet<StudentGrade>(), (s, sg) => new { s, sg }, j => j.s.StudentId == j.sg.StudentId)
-            .LeftJoin(queryProvider.DataSet<StudentGradeDetail>(), (ps, gd) => new { ps, gd }, j2 => j2.ps.sg.RowId == j2.gd.StudentGradeRowId)
-            ;
-            var expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship, a_2.RowId as RowId, a_2.StudentId as StudentId_1, a_2.Grade as Grade, a_3.RowId as RowId_1, a_3.StudentGradeRowId as StudentGradeRowId, a_3.SubjectId as SubjectId, a_3.MarksGained as MarksGained, a_3.TotalMarks as TotalMarks
-	from	Student as a_1
-		left join StudentGrade as a_2 on (a_1.StudentId = a_2.StudentId)
-		left join StudentGradeDetail as a_3 on (a_2.RowId = a_3.StudentGradeRowId)
-";
-            Test("Join Nested Data Sources Test", queryExpression.Body, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Student>()
+            .LeftJoin(db.CreateQuery<StudentGrade>(), (s, sg) => new { s, sg }, j => j.s.StudentId == j.sg.StudentId)
+            .LeftJoin(db.CreateQuery<StudentGradeDetail>(), (ps, gd) => new { ps, gd }, j2 => j2.ps.sg.RowId == j2.gd.StudentGradeRowId),
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship, t2.RowId AS RowId, t2.StudentId AS StudentId_1, t2.Grade AS Grade, t3.RowId AS RowId_1, t3.StudentGradeRowId AS StudentGradeRowId, t3.SubjectId AS SubjectId, t3.MarksGained AS MarksGained, t3.TotalMarks AS TotalMarks
+FROM Student AS t1
+LEFT JOIN StudentGrade AS t2 ON (t1.StudentId = t2.StudentId)
+LEFT JOIN StudentGradeDetail AS t3 ON (t2.RowId = t3.StudentGradeRowId)");
         }
 
         [TestMethod]
         public void Join_added_in_query_later_with_sub_query_as_joined_source()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
-            .LeftJoin(queryProvider.DataSet<StudentGrade>(), (s, sg) => new { s, sg }, j => j.s.StudentId == j.sg.StudentId)
-            .LeftJoin(queryProvider.DataSet<StudentGradeDetail>().Where(x => x.TotalMarks > 50).Select(x => new { SGRID = x.StudentGradeRowId, TM = x.TotalMarks }), (ps, gd) => new { ps, gd }, j2 => j2.ps.sg.RowId == j2.gd.SGRID)
-            ;
-            var expectedResult = @"
-   	select a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship, a_2.RowId as RowId, a_2.StudentId as StudentId_1, a_2.Grade as Grade, a_3.SGRID as SGRID, a_3.TM as TM
-	from Student as a_1
-			left join StudentGrade as a_2 on (a_1.StudentId = a_2.StudentId)
-			left join (
-				select a_4.StudentGradeRowId as SGRID, a_4.TotalMarks as TM
-				from StudentGradeDetail as a_4
-				where (a_4.TotalMarks > 50)
-			) as a_3 on (a_2.RowId = a_3.SGRID)
-";
-            Test("Join With Sub Query Test", queryExpression.Body, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Student>()
+            .LeftJoin(db.CreateQuery<StudentGrade>(), (s, sg) => new { s, sg }, j => j.s.StudentId == j.sg.StudentId)
+            .LeftJoin(db.CreateQuery<StudentGradeDetail>().Where(x => x.TotalMarks > 50).Select(x => new { SGRID = x.StudentGradeRowId, TM = x.TotalMarks }), (ps, gd) => new { ps, gd }, j2 => j2.ps.sg.RowId == j2.gd.SGRID),
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship, t2.RowId AS RowId, t2.StudentId AS StudentId_1, t2.Grade AS Grade, t3.SGRID AS SGRID, t3.TM AS TM
+FROM Student AS t1
+LEFT JOIN StudentGrade AS t2 ON (t1.StudentId = t2.StudentId)
+LEFT JOIN (
+SELECT t4.StudentGradeRowId AS SGRID, t4.TotalMarks AS TM
+FROM StudentGradeDetail AS t4
+WHERE (t4.TotalMarks > @p0)
+) AS t3 ON (t2.RowId = t3.SGRID)");
         }
 
         [TestMethod]
         public void Join_after_select_should_wrap_the_query_before_joining()
         {
-            Expression<Func<object>> queryExpression = () =>
-            queryProvider.DataSet<Student>()
-            .LeftJoin(queryProvider.DataSet<StudentGrade>(), (s, sg) => new { s, sg }, j => j.s.StudentId == j.sg.StudentId)
+            SqlAssert.Call(db => db.CreateQuery<Student>()
+            .LeftJoin(db.CreateQuery<StudentGrade>(), (s, sg) => new { s, sg }, j => j.s.StudentId == j.sg.StudentId)
             .Select(x => new { x.s.StudentId, x.s.Name, StudentGradeRowId = x.sg.RowId, x.sg.Grade })
-            .LeftJoin(queryProvider.DataSet<StudentGradeDetail>().Where(x => x.TotalMarks > 50).Select(x => new { SGRID = x.StudentGradeRowId, TM = x.TotalMarks }), (ps, gd) => new { ps, gd }, j2 => j2.ps.StudentGradeRowId == j2.gd.SGRID)
-            ;
-            var expectedResult = @"
-   	select a_3.StudentId as StudentId, a_3.Name as Name, a_3.StudentGradeRowId as StudentGradeRowId, a_3.Grade as Grade, a_4.SGRID as SGRID, a_4.TM as TM
-	from (
-			select a_1.StudentId as StudentId, a_1.Name as Name, a_2.RowId as StudentGradeRowId, a_2.Grade as Grade
-			from Student as a_1
-					left join StudentGrade as a_2 on (a_1.StudentId = a_2.StudentId)
-		) as a_3
-			left join (
-				select a_5.StudentGradeRowId as SGRID, a_5.TotalMarks as TM
-				from StudentGradeDetail as a_5
-				where (a_5.TotalMarks > 50)
-			) as a_4 on (a_3.StudentGradeRowId = a_4.SGRID)
-";
-            Test("Wrap on Join Test", queryExpression.Body, expectedResult);
+            .LeftJoin(db.CreateQuery<StudentGradeDetail>().Where(x => x.TotalMarks > 50).Select(x => new { SGRID = x.StudentGradeRowId, TM = x.TotalMarks }), (ps, gd) => new { ps, gd }, j2 => j2.ps.StudentGradeRowId == j2.gd.SGRID),
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.StudentGradeRowId AS StudentGradeRowId, t1.Grade AS Grade, t2.SGRID AS SGRID, t2.TM AS TM
+FROM (
+SELECT t3.StudentId AS StudentId, t3.Name AS Name, t4.RowId AS StudentGradeRowId, t4.Grade AS Grade
+FROM Student AS t3
+LEFT JOIN StudentGrade AS t4 ON (t3.StudentId = t4.StudentId)
+) AS t1
+LEFT JOIN (
+SELECT t5.StudentGradeRowId AS SGRID, t5.TotalMarks AS TM
+FROM StudentGradeDetail AS t5
+WHERE (t5.TotalMarks > @p0)
+) AS t2 ON (t1.StudentGradeRowId = t2.SGRID)");
         }
 
         [TestMethod]
         public void Join_multiple_data_sources_added_through_From_query_method()
         {
-            var q =
-            queryProvider.From(() => new
+            SqlAssert.Query(db => db.Source().From(() => new
             {
                 s = QueryExtensions.Table<Student>(),
                 sg = QueryExtensions.Table<StudentGrade>(),
             })
             .LeftJoin(x => x.sg, j => j.s.StudentId == j.sg.StudentId)
-            .LeftJoin(queryProvider.DataSet<StudentGradeDetail>(), (os, gd) => new { os, gd }, j2 => j2.os.sg.RowId == j2.gd.StudentGradeRowId)
-            ;
-            var expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship, a_2.RowId as RowId, a_2.StudentId as StudentId_1, a_2.Grade as Grade, a_3.RowId as RowId_1, a_3.StudentGradeRowId as StudentGradeRowId, a_3.SubjectId as SubjectId, a_3.MarksGained as MarksGained, a_3.TotalMarks as TotalMarks
-	from	Student as a_1
-		left join StudentGrade as a_2 on (a_1.StudentId = a_2.StudentId)
-		left join StudentGradeDetail as a_3 on (a_2.RowId = a_3.StudentGradeRowId)
-";
-            Test("Multi Data Source Join Test", q.Expression, expectedResult);
+            .LeftJoin(db.CreateQuery<StudentGradeDetail>(), (os, gd) => new { os, gd }, j2 => j2.os.sg.RowId == j2.gd.StudentGradeRowId),
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship, t2.RowId AS RowId, t2.StudentId AS StudentId_1, t2.Grade AS Grade, t3.RowId AS RowId_1, t3.StudentGradeRowId AS StudentGradeRowId, t3.SubjectId AS SubjectId, t3.MarksGained AS MarksGained, t3.TotalMarks AS TotalMarks
+FROM Student AS t1
+LEFT JOIN StudentGrade AS t2 ON (t1.StudentId = t2.StudentId)
+LEFT JOIN StudentGradeDetail AS t3 ON (t2.RowId = t3.StudentGradeRowId)");
         }
 
 
         [TestMethod]
         public void CrossApply_query_extension_method_test()
         {
-            Expression<Func<object>> temp = () =>
-            queryProvider.DataSet<Equipment>()
-            .CrossApply(x1 => queryProvider.DataSet<ItemBase>().Where(y => y.ItemId == x1.ItemId).Take(1), (e, i) => new { e, i })
-            .Select(x2 => new { x2.e.EquipId, x2.i.ItemDescription })
-            ;
-
-            string expectedResult = @"
-    select a_1.EquipId as EquipId, a_2.ItemDescription as ItemDescription
-	from Equipment as a_1
-			cross apply (
-				select top (1) a_3.ItemId as ItemId, a_3.ItemDescription as ItemDescription
-				from ItemBase as a_3
-				where (a_3.ItemId = a_1.ItemId)
-			) as a_2
-";
-            Test("Cross Apply Test", temp.Body, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Equipment>()
+            .CrossApply(x1 => db.CreateQuery<ItemBase>().Where(y => y.ItemId == x1.ItemId).Take(1), (e, i) => new { e, i })
+            .Select(x2 => new { x2.e.EquipId, x2.i.ItemDescription }),
+                @"
+SELECT t1.EquipId AS EquipId, t2.ItemDescription AS ItemDescription
+FROM Equipment AS t1
+CROSS APPLY (
+SELECT TOP (1) t3.ItemId AS ItemId, t3.ItemDescription AS ItemDescription
+FROM ItemBase AS t3
+WHERE (t3.ItemId = t1.ItemId)
+) AS t2");
         }
 
         [TestMethod]
         public void OuterApply_query_extension_method_test()
         {
-            Expression<Func<object>> temp = () =>
-            queryProvider.DataSet<Equipment>()
-            .OuterApply(x => queryProvider.DataSet<ItemBase>().Where(y => y.ItemId == x.ItemId).Take(1), (e, i) => new { e, i })
-            .Select(x => new { x.e.EquipId, x.i.ItemDescription })
-            ;
-
-            string expectedResult = @"
-   	select a_1.EquipId as EquipId, a_2.ItemDescription as ItemDescription
-	from Equipment as a_1
-			outer apply (
-				select top (1) a_3.ItemId as ItemId, a_3.ItemDescription as ItemDescription
-				from ItemBase as a_3
-				where (a_3.ItemId = a_1.ItemId)
-			) as a_2
-";
-            Test("Outer Apply Test", temp.Body, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Equipment>()
+            .OuterApply(x => db.CreateQuery<ItemBase>().Where(y => y.ItemId == x.ItemId).Take(1), (e, i) => new { e, i })
+            .Select(x => new { x.e.EquipId, x.i.ItemDescription }),
+                @"
+SELECT t1.EquipId AS EquipId, t2.ItemDescription AS ItemDescription
+FROM Equipment AS t1
+OUTER APPLY (
+SELECT TOP (1) t3.ItemId AS ItemId, t3.ItemDescription AS ItemDescription
+FROM ItemBase AS t3
+WHERE (t3.ItemId = t1.ItemId)
+) AS t2");
         }
 
 
         [TestMethod]
         public void FullOuterJoin_query_extension_method_test()
         {
-            var students = new Queryable<Student>(new QueryProvider());
-            var studentGrades = new Queryable<StudentGrade>(new QueryProvider());
-            var q = students.FullOuterJoin(studentGrades, (x, y) => new { x, y }, (r) => r.x.StudentId == r.y.StudentId)
-                            .Select(f => new { StudentTableStudentId = f.x.StudentId, StudentGradeTableStudentId = f.y.StudentId });
-            string expectedResult = @"select	a_1.StudentId as StudentTableStudentId, a_2.StudentId as StudentGradeTableStudentId
-	from	Student as a_1
-		full outer join StudentGrade as a_2 on (a_1.StudentId = a_2.StudentId)";
-            Test("Full Outer Join Test", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var studentGrades = db.CreateQuery<StudentGrade>();
+                var q = students.FullOuterJoin(studentGrades, (x, y) => new { x, y }, (r) => r.x.StudentId == r.y.StudentId)
+                .Select(f => new { StudentTableStudentId = f.x.StudentId, StudentGradeTableStudentId = f.y.StudentId });
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentTableStudentId, t2.StudentId AS StudentGradeTableStudentId
+FROM Student AS t1
+FULL OUTER JOIN StudentGrade AS t2 ON (t1.StudentId = t2.StudentId)");
         }
 
     }

@@ -6,33 +6,31 @@
         [TestMethod]
         public void Date_properties_test()
         {
-            var date = new DateTime(2024, 1, 1, 10, 5, 30);
-            var q = this.queryProvider.Select(() => new { date.Year, date.Month, date.Day, date.Hour, date.Minute, date.Second, date.Millisecond, date.Ticks });
-            string expectedResult = @"
-select	a_1.Year as Year, a_1.Month as Month, a_1.Day as Day, a_1.Hour as Hour, 
-        a_1.Minute as Minute, a_1.Second as Second, a_1.Millisecond as Millisecond, 
-        a_1.Ticks as Ticks
-from	(
-    select  datePart(Year, '2024-01-01 10:05:30') as Year,  
-            datePart(Month, '2024-01-01 10:05:30') as Month,  
-            datePart(Day, '2024-01-01 10:05:30') as Day,  
-            datePart(Hour, '2024-01-01 10:05:30') as Hour,  
-            datePart(Minute, '2024-01-01 10:05:30') as Minute,  
-            datePart(Second, '2024-01-01 10:05:30') as Second,  
-            datePart(Millisecond, '2024-01-01 10:05:30') as Millisecond,  
-            datePart(Tick, '2024-01-01 10:05:30') as Ticks    		
-) as a_1
-";
-
-            Test("Date properties test", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var date = new DateTime(2024, 1, 1, 10, 5, 30);
+                var q = db.Source().Select(() => new { date.Year, date.Month, date.Day, date.Hour, date.Minute, date.Second, date.Millisecond, date.Ticks });
+                return q;
+            },
+                @"
+SELECT t1.Year AS Year, t1.Month AS Month, t1.Day AS Day, t1.Hour AS Hour, t1.Minute AS Minute, t1.Second AS Second, t1.Millisecond AS Millisecond, t1.Ticks AS Ticks
+FROM (SELECT DATEPART(Year, @p0) AS Year, DATEPART(Month, @p1) AS Month, DATEPART(Day, @p2) AS Day, DATEPART(Hour, @p3) AS Hour, DATEPART(Minute, @p4) AS Minute, DATEPART(Second, @p5) AS Second, DATEPART(Millisecond, @p6) AS Millisecond, DATEPART(Tick, @p7) AS Ticks) AS t1",
+                sqlServer: @"
+SELECT t1.Year AS Year, t1.Month AS Month, t1.Day AS Day, t1.Hour AS Hour, t1.Minute AS Minute, t1.Second AS Second, t1.Millisecond AS Millisecond, t1.Ticks AS Ticks
+FROM (SELECT DATEPART(Year, @p0) AS Year, DATEPART(Month, @p1) AS Month, DATEPART(Day, @p2) AS Day, DATEPART(Hour, @p3) AS Hour, DATEPART(Minute, @p4) AS Minute, DATEPART(Second, @p5) AS Second, DATEPART(Millisecond, @p6) AS Millisecond, (DATEDIFF_BIG(MICROSECOND, CAST('00010101' AS datetime2(7)), CAST(@p7 AS datetime2(7))) * 10 + DATEPART(NANOSECOND, CAST(@p8 AS datetime2(7))) % 1000 / 100) AS Ticks) AS t1");
         }
 
         [TestMethod]
         public void Date_functions_test()
         {
+            // Subtract(d2) is date - d2, and DATEDIFF(part, start, end) is end - start, so the date is the END argument.
+            // Which argument is which shows in the parameter order, not in this text; DateArithmeticExecutionTests runs it.
+            // SQL Server has no tick date part, so there ticks are written with nanoseconds and microseconds.
+            SqlAssert.Query(db =>
+            {
             var date = new DateTime(2024, 1, 1, 10, 5, 30);
             var d2 = new DateTime(2024, 1, 10, 0, 0, 0);
-            var q = this.queryProvider.Select(() => new
+                var q = db.Source().Select(() => new
             {
                 Y = date.AddYears(1),
                 M = date.AddMonths(1),
@@ -49,42 +47,28 @@ from	(
                 S5 = date.Subtract(d2).Milliseconds,
                 S6 = date.Subtract(d2).Ticks,
             });
-            string expectedResult = @"
-select	a_1.Y as Y, a_1.M as M, a_1.D as D, a_1.H as H, a_1.MN as MN, 
-        a_1.S as S, a_1.MS as MS, a_1.NS as NS, a_1.S1 as S1, a_1.S2 as S2, 
-        a_1.S3 as S3, a_1.S4 as S4, a_1.S5 as S5, a_1.S6 as S6
-    	from	(
-                select	dateAdd(Year, 1, '2024-01-01 10:05:30') as Y, 
-                        dateAdd(Month, 1, '2024-01-01 10:05:30') as M, 
-                        dateAdd(Day, 1, '2024-01-01 10:05:30') as D, 
-                        dateAdd(Hour, 1, '2024-01-01 10:05:30') as H, 
-                        dateAdd(Minute, 1, '2024-01-01 10:05:30') as MN, 
-                        dateAdd(Second, 1, '2024-01-01 10:05:30') as S, 
-                        dateAdd(Millisecond, 1, '2024-01-01 10:05:30') as MS, 
-                        dateAdd(Tick, 1, '2024-01-01 10:05:30') as NS, 
-                        dateSubtract(Day, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S1, 
-                        dateSubtract(Hour, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S2, 
-                        dateSubtract(Minute, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S3, 
-                        dateSubtract(Second, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S4, 
-                        dateSubtract(Millisecond, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S5, 
-                        dateSubtract(Tick, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S6    		
-    	) as a_1
-";
-
-            Test("Date add test", q.Expression, expectedResult);
+                return q;
+            },
+                @"
+SELECT t1.Y AS Y, t1.M AS M, t1.D AS D, t1.H AS H, t1.MN AS MN, t1.S AS S, t1.MS AS MS, t1.NS AS NS, t1.S1 AS S1, t1.S2 AS S2, t1.S3 AS S3, t1.S4 AS S4, t1.S5 AS S5, t1.S6 AS S6
+FROM (SELECT DATEADD(Year, @p0, @p1) AS Y, DATEADD(Month, @p2, @p3) AS M, DATEADD(Day, @p4, @p5) AS D, DATEADD(Hour, @p6, @p7) AS H, DATEADD(Minute, @p8, @p9) AS MN, DATEADD(Second, @p10, @p11) AS S, DATEADD(Millisecond, @p12, @p13) AS MS, DATEADD(Tick, @p14, @p15) AS NS, DATEDIFF(Day, @p16, @p17) AS S1, DATEDIFF(Hour, @p18, @p19) AS S2, DATEDIFF(Minute, @p20, @p21) AS S3, DATEDIFF(Second, @p22, @p23) AS S4, DATEDIFF(Millisecond, @p24, @p25) AS S5, DATEDIFF(Tick, @p26, @p27) AS S6) AS t1",
+                sqlServer: @"
+SELECT t1.Y AS Y, t1.M AS M, t1.D AS D, t1.H AS H, t1.MN AS MN, t1.S AS S, t1.MS AS MS, t1.NS AS NS, t1.S1 AS S1, t1.S2 AS S2, t1.S3 AS S3, t1.S4 AS S4, t1.S5 AS S5, t1.S6 AS S6
+FROM (SELECT DATEADD(Year, @p0, @p1) AS Y, DATEADD(Month, @p2, @p3) AS M, DATEADD(Day, @p4, @p5) AS D, DATEADD(Hour, @p6, @p7) AS H, DATEADD(Minute, @p8, @p9) AS MN, DATEADD(Second, @p10, @p11) AS S, DATEADD(Millisecond, @p12, @p13) AS MS, DATEADD(NANOSECOND, CAST((@p14) % 10000000 * 100 AS int), DATEADD(SECOND, CAST((@p15) % 864000000000 / 10000000 AS int), DATEADD(DAY, CAST((@p16) / 864000000000 AS int), CAST(@p17 AS datetime2(7))))) AS NS, DATEDIFF(Day, @p18, @p19) AS S1, DATEDIFF(Hour, @p20, @p21) AS S2, DATEDIFF(Minute, @p22, @p23) AS S3, DATEDIFF(Second, @p24, @p25) AS S4, DATEDIFF(Millisecond, @p26, @p27) AS S5, (DATEDIFF_BIG(MICROSECOND, CAST(@p28 AS datetime2(7)), CAST(@p29 AS datetime2(7))) * 10 + (DATEPART(NANOSECOND, CAST(@p30 AS datetime2(7))) % 1000 - DATEPART(NANOSECOND, CAST(@p31 AS datetime2(7))) % 1000) / 100) AS S6) AS t1");
         }
 
         [TestMethod]
         public void Select_nullable_DateTime_property_with_Date_property_selected_should_translate_to_cast()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students.Select(x => new { C1 = x.RecordUpdateDate.Value.Date, C2 = x.RecordUpdateDate.Value.AddDays(3) });
-            string expectedResult = @"
-select	cast(a_1.RecordUpdateDate as Date) as C1, dateAdd(Day, 3, a_1.RecordUpdateDate) as C2
-	from	Student as a_1
-";
-            
-            Test("Select nullable DateTime property with Date property selected should translate to cast", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students.Select(x => new { C1 = x.RecordUpdateDate.Value.Date, C2 = x.RecordUpdateDate.Value.AddDays(3) });
+                return q;
+            },
+                @"
+SELECT CAST(t1.RecordUpdateDate AS Date) AS C1, DATEADD(Day, @p0, t1.RecordUpdateDate) AS C2
+FROM Student AS t1");
         }
 
     }

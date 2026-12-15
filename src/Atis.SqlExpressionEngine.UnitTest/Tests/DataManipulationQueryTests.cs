@@ -12,38 +12,21 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Insert_query_single_row_uses_mapped_columns()
         {
-            var people = new Queryable<Person>(this.queryProvider);
-            Expression<Func<int>> expr = () => people.Insert(
-                () => new Person { Age = 42, FirstName = "John", LastName = "Smith" });
-
-            string expectedResult = @"
-insert into dbo.Person (AGE, FRST_NM, LAST_NM)
-values (42, 'John', 'Smith')
-";
-            Test("Insert Query Single Row Test", expr.Body, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Person>().Insert(
+                () => new Person { Age = 42, FirstName = "John", LastName = "Smith" }),
+                @"
+INSERT INTO dbo.Person (AGE, FRST_NM, LAST_NM)
+VALUES (@p0, @p1, @p2)");
         }
 
         [TestMethod]
         public void Insert_query_with_output_returns_inserted_columns()
         {
-            var people = new Queryable<Person>(this.queryProvider);
-            Expression<Func<IReadOnlyList<IReadOnlyDictionary<string, object>>>> expr = () =>
-                people.Insert(
+            SqlAssert.Call(db => db.CreateQuery<Person>().Insert(
                     () => new Person { Age = 42, FirstName = "John" },
-                    x => new object[] { x.Id, x.FirstName });
-
-            var insert = ConvertExpressionToSqlExpression(expr.Body, out _) as SqlInsertExpression;
-            Assert.IsNotNull(insert);
-            Assert.AreEqual(2, insert.Outputs.Count);
-            Assert.AreEqual(SqlOutputSource.Inserted,
-                ((SqlOutputColumnExpression)insert.Outputs[0].ColumnExpression).Source);
-
-            string expectedResult = @"
-insert into dbo.Person (AGE, FRST_NM)
-output inserted.ID as Id, inserted.FRST_NM as FirstName
-values (42, 'John')
-";
-            Test("Insert Query Output Test", expr.Body, expectedResult);
+                    x => new object[] { x.Id, x.FirstName }),
+                @"
+INSERT INTO dbo.Person (AGE, FRST_NM) OUTPUT inserted.ID AS Id, inserted.FRST_NM AS FirstName VALUES (@p0, @p1)");
         }
 
         [TestMethod]
@@ -115,25 +98,20 @@ values (42, 'John')
         [TestMethod]
         public void Update_query_single_table()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            Expression<Func<int>> expr = () => assets.Update(x => new Asset { SerialNumber = "ABC", Description = "Check" }, x => x.SerialNumber == "123");
-            var queryExpression = expr.Body;
-            string expectedResult = @"
-update a_1
-	set SerialNumber = 'ABC',
-		Description = 'Check'
-from	Asset as a_1
-where	(a_1.SerialNumber = '123')
-";
-            Test($"Update Query Single Table Test", queryExpression, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Asset>().Update(x => new Asset { SerialNumber = "ABC", Description = "Check" }, x => x.SerialNumber == "123"),
+                @"
+UPDATE t1
+SET SerialNumber = @p0,
+	Description = @p1
+FROM Asset AS t1
+WHERE (t1.SerialNumber = @p2)");
         }
 
         [TestMethod]
         public void Update_query_with_output_is_an_unexecuted_method_call_expression()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            Expression<Func<IReadOnlyList<IReadOnlyDictionary<string, object>>>> expr = () =>
-                assets.Update(
+            Expression<Func<Atis.Orm.DataContext, IReadOnlyList<IReadOnlyDictionary<string, object>>>> expr = db =>
+                db.CreateQuery<Asset>().Update(
                     x => new Asset { Description = "Check" },
                     x => x.ItemId == "123",
                     x => new object[] { x.SerialNumber, x.RowId });
@@ -143,183 +121,139 @@ where	(a_1.SerialNumber = '123')
             Assert.AreEqual(nameof(QueryExtensions.Update), updateCall.Method.Name);
             Assert.AreEqual(typeof(QueryExtensions), updateCall.Method.DeclaringType);
 
-            string expectedResult = @"
-update a_1
-	set Description = 'Check'
-output inserted.SerialNumber as SerialNumber, inserted.RowId as RowId
-from	Asset as a_1
-where	(a_1.ItemId = '123')
-";
-            Test("Update Query With Output Test", updateCall, expectedResult);
+            SqlAssert.Call(expr, @"
+UPDATE t1 SET Description = @p0 OUTPUT inserted.SerialNumber AS SerialNumber, inserted.RowId AS RowId
+FROM Asset AS t1
+WHERE (t1.ItemId = @p1)");
         }
 
         [TestMethod]
         public void Update_query_navigation_selected_to_update()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            Expression<Func<int>> expr = () => assets.Update(
+            SqlAssert.Call(db => db.CreateQuery<Asset>().Update(
                                                         asset => asset.NavItem(),
                                                         asset => new ItemBase { ItemDescription = asset.NavItem().ItemDescription + asset.SerialNumber },
-                                                        asset => asset.SerialNumber == "123");
-            var queryExpression = expr.Body;
-            string expectedResult = @"
-update NavItem_2
-	set ItemDescription = (NavItem_2.ItemDescription + a_1.SerialNumber)
-from Asset as a_1
-			inner join ItemBase as NavItem_2 on (NavItem_2.ItemId = a_1.ItemId)
-	where (a_1.SerialNumber = '123')
-";
-            Test($"Update Query Multiple Table Navigation Test", queryExpression, expectedResult);
+                                                        asset => asset.SerialNumber == "123"),
+                @"
+UPDATE t1
+SET ItemDescription = (t1.ItemDescription + t2.SerialNumber)
+FROM Asset AS t2
+INNER JOIN ItemBase AS t1 ON (t1.ItemId = t2.ItemId)
+WHERE (t2.SerialNumber = @p0)");
         }
 
         [TestMethod]
         public void Update_query_navigation_selected_to_update_with_output()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            Expression<Func<IReadOnlyList<IReadOnlyDictionary<string, object>>>> expr = () => assets.Update(
+            SqlAssert.Call(db => db.CreateQuery<Asset>().Update(
                 asset => asset.NavItem(),
                 asset => new ItemBase { ItemDescription = asset.NavItem().ItemDescription + asset.SerialNumber },
                 asset => asset.SerialNumber == "123",
-                asset => new object[] { asset.NavItem().ItemId, asset.NavItem().ItemDescription });
-
-            string expectedResult = @"
-update NavItem_2
-	set ItemDescription = (NavItem_2.ItemDescription + a_1.SerialNumber)
-output inserted.ItemId as ItemId, inserted.ItemDescription as ItemDescription
-from Asset as a_1
-			inner join ItemBase as NavItem_2 on (NavItem_2.ItemId = a_1.ItemId)
-	where (a_1.SerialNumber = '123')
-";
-            Test("Update Query Multiple Table Navigation With Output Test", expr.Body, expectedResult);
+                asset => new object[] { asset.NavItem().ItemId, asset.NavItem().ItemDescription }),
+                @"
+UPDATE t1
+SET ItemDescription = (t1.ItemDescription + t2.SerialNumber)
+OUTPUT inserted.ItemId AS ItemId, inserted.ItemDescription AS ItemDescription
+FROM Asset AS t2
+INNER JOIN ItemBase AS t1 ON (t1.ItemId = t2.ItemId)
+WHERE (t2.SerialNumber = @p0)");
         }
 
 
         [TestMethod]
         public void Update_query_with_query_syntax_multiple_tables_joined_with_one_table_selected_to_update()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            var items = new Queryable<ItemBase>(this.queryProvider);
-
-            Expression<Func<int>> expr = () => (
-                                                from asset in assets
-                                                join item in items on asset.ItemId equals item.ItemId
-                                                select new { asset, item }                  // joined 2 tables in 1 query
+            SqlAssert.Call(db => (
+                                                from asset in db.CreateQuery<Asset>()
+                                                join item in db.CreateQuery<ItemBase>() on asset.ItemId equals item.ItemId
+                                                select new { asset, item }                  
                                                )
-                                               .Update(                                     // <- Update query
-                                                    ms => ms.item,                          // <- which table to update
-                                                    ms => new ItemBase                      // <- which fields to update
+                                               .Update(                                     
+                                                    ms => ms.item,                          
+                                                    ms => new ItemBase                      
                                                     {
                                                         ItemDescription = ms.item.ItemDescription + ms.asset.SerialNumber
                                                     },
-                                                    ms => ms.asset.SerialNumber == "123"    // <- where condition
-                                                );
-
-            var queryExpression = expr.Body;
-            string expectedResult = @"
-update a_2
-	set ItemDescription = (a_2.ItemDescription + a_1.SerialNumber)
-from Asset as a_1
-			inner join ItemBase as a_2 on (a_1.ItemId = a_2.ItemId)
-	where (a_1.SerialNumber = '123')
-";
-            Test($"Update Query Multiple Table Join Test", queryExpression, expectedResult);
+                                                    ms => ms.asset.SerialNumber == "123"    
+                                                ),
+                @"
+UPDATE t1
+SET ItemDescription = (t1.ItemDescription + t2.SerialNumber)
+FROM Asset AS t2
+INNER JOIN ItemBase AS t1 ON (t2.ItemId = t1.ItemId)
+WHERE (t2.SerialNumber = @p0)");
         }
 
         [TestMethod]
         public void Update_query_using_From_query_extension_method_then_finally_navigation_property_selected_to_update()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            var items = new Queryable<ItemBase>(this.queryProvider);
-            Expression<Func<int>> expr = () => queryProvider.From(() => new { asset = QueryExtensions.Table<Asset>(), item = QueryExtensions.Table<ItemBase>() })
+            SqlAssert.Call(db => db.Source().From(() => new { asset = QueryExtensions.Table<Asset>(), item = QueryExtensions.Table<ItemBase>() })
                                                     .InnerJoin(x => x.item, x => x.asset.ItemId == x.item.ItemId)
                                                     .Select(x => x.item)
-                                                    .Update(ms => ms.NavItemMoreInfo(), ms => new ItemMoreInfo { TrackingType = "TT" }, ms => ms.ItemDescription.Contains("123"));
-            var queryExpression = expr.Body;
-            string expectedResult = @"
-update NavItemMoreInfo_4
-	set TrackingType = 'TT'
-from (
-			select a_2.ItemId as ItemId, a_2.ItemDescription as ItemDescription
-			from Asset as a_1
-					inner join ItemBase as a_2 on (a_1.ItemId = a_2.ItemId)
-		) as a_3
-			left join ItemMoreInfo as NavItemMoreInfo_4 on (a_3.ItemId = NavItemMoreInfo_4.ItemId)
-where (a_3.ItemDescription like '%' + '123' + '%')
-";
-            Test($"Update Query Multiple Table From Test", queryExpression, expectedResult);
+                                                    .Update(ms => ms.NavItemMoreInfo(), ms => new ItemMoreInfo { TrackingType = "TT" }, ms => ms.ItemDescription.Contains("123")),
+                @"
+UPDATE t1
+SET TrackingType = @p0
+FROM (
+SELECT t2.ItemId AS ItemId, t2.ItemDescription AS ItemDescription
+FROM Asset AS t3
+INNER JOIN ItemBase AS t2 ON (t3.ItemId = t2.ItemId)
+) AS t4
+LEFT JOIN ItemMoreInfo AS t1 ON (t4.ItemId = t1.ItemId)
+WHERE (t4.ItemDescription LIKE '%' + @p1 + '%')");
         }
 
         [TestMethod]
         public void Update_query_using_dynamic_joins_to_add_multiple_data_sources_with_multiple_data_source_selected_in_projection_then_updating_one_data_source_from_that_projection()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            var items = new Queryable<ItemBase>(this.queryProvider);
-            var moreInfo = new Queryable<ItemMoreInfo>(this.queryProvider);
-            Expression<Func<int>> expr = () => assets
-                                                    .InnerJoin(items, (assets, joinedTable) => new { a = assets, j1 = joinedTable }, newShape => newShape.a.ItemId == newShape.j1.ItemId)
-                                                    .InnerJoin(moreInfo, (oldShape, joinedTable) => new { os1 = oldShape, j2 = joinedTable }, newShape => newShape.j2.ItemId == newShape.os1.j1.ItemId)
-                                                    .Update(ms => ms.os1.j1, ms => new ItemBase { ItemDescription = ms.os1.a.SerialNumber + ms.os1.j1.ItemId }, ms => ms.os1.j1.ItemDescription.Contains("123"));
-            var queryExpression = expr.Body;
-            string expectedResult = @"
-update a_2
-	set ItemDescription = (a_1.SerialNumber + a_2.ItemId)
-from Asset as a_1
-			inner join ItemBase as a_2 on (a_1.ItemId = a_2.ItemId)
-			inner join ItemMoreInfo as a_3 on (a_3.ItemId = a_2.ItemId)
-	where (a_2.ItemDescription like '%' + '123' + '%')
-";
-            Test($"Update Query Multiple Table Complex Object For ModelPath Test", queryExpression, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Asset>()
+                                                    .InnerJoin(db.CreateQuery<ItemBase>(), (assets, joinedTable) => new { a = assets, j1 = joinedTable }, newShape => newShape.a.ItemId == newShape.j1.ItemId)
+                                                    .InnerJoin(db.CreateQuery<ItemMoreInfo>(), (oldShape, joinedTable) => new { os1 = oldShape, j2 = joinedTable }, newShape => newShape.j2.ItemId == newShape.os1.j1.ItemId)
+                                                    .Update(ms => ms.os1.j1, ms => new ItemBase { ItemDescription = ms.os1.a.SerialNumber + ms.os1.j1.ItemId }, ms => ms.os1.j1.ItemDescription.Contains("123")),
+                @"
+UPDATE t1 SET ItemDescription = (t2.SerialNumber + t1.ItemId)
+FROM Asset AS t2
+INNER JOIN ItemBase AS t1 ON (t2.ItemId = t1.ItemId)
+INNER JOIN ItemMoreInfo AS t3 ON (t3.ItemId = t1.ItemId)
+WHERE (t1.ItemDescription LIKE '%' + @p0 + '%')");
         }
 
         [TestMethod]
         public void Delete_query_single_table()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            Expression<Func<int>> expr = () => assets.Delete(x => x.SerialNumber == "123");
-            var queryExpression = expr.Body;
-            string expectedResult = @"
-delete a_1
-from	Asset as a_1
-where	(a_1.SerialNumber = '123')
-";
-            Test($"Delete Query Single Table Test", queryExpression, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Asset>().Delete(x => x.SerialNumber == "123"),
+                @"
+DELETE t1
+FROM Asset AS t1
+WHERE (t1.SerialNumber = @p0)");
         }
 
         [TestMethod]
         public void Delete_query_with_navigation_selected_to_delete()
         {
-            var assets = new Queryable<Asset>(this.queryProvider);
-            Expression<Func<int>> expr = () => assets.Delete(asset => asset.NavItem(),
-                                                                asset => asset.SerialNumber == "123");
-            var queryExpression = expr.Body;
-            string expectedResult = @"
-delete NavItem_2
-from Asset as a_1
-			inner join ItemBase as NavItem_2 on (NavItem_2.ItemId = a_1.ItemId)
-	where (a_1.SerialNumber = '123')
-";
-
-            Test($"Delete Query Multiple Table Navigation Test", queryExpression, expectedResult);
+            SqlAssert.Call(db => db.CreateQuery<Asset>().Delete(asset => asset.NavItem(),
+                                                                asset => asset.SerialNumber == "123"),
+                @"
+DELETE t1
+FROM Asset AS t2
+INNER JOIN ItemBase AS t1 ON (t1.ItemId = t2.ItemId)
+WHERE (t2.SerialNumber = @p0)");
         }
 
 
         [TestMethod]
         public void Bulk_insert()
         {
-            var siteExtList = new Queryable<SiteExtension>(this.queryProvider);
-            Expression<Func<int>> expr = () => siteExtList.Where(x => x.AttributeType == "T1" && x.AttributeValue == "V1")
+            SqlAssert.Call(db => db.CreateQuery<SiteExtension>().Where(x => x.AttributeType == "T1" && x.AttributeValue == "V1")
                                                 .Select(x => new SiteAuthorizationSetting { RowId = Guid.NewGuid(), ModuleName = "Module1", SiteId = x.SiteId, AuthorizationUserId = "User1" })
-                                                .BulkInsert();
-            var queryExpression = expr.Body;
-            string expectedResult = @"
-insert into SiteAuthorizationSetting(RowId, ModuleName, SiteId, AuthorizationUserId)
+                                                .BulkInsert(),
+                @"
+INSERT INTO SiteAuthorizationSetting(RowId, ModuleName, SiteId, AuthorizationUserId)
 (
-	select newId() as RowId, 'Module1' as ModuleName, a_1.SiteId as SiteId, 'User1' as AuthorizationUserId
-	from SiteExtension as a_1
-	where ((a_1.AttributeType = 'T1') and (a_1.AttributeValue = 'V1'))
-)
-";
-            Test("Bulk Insert Test", queryExpression, expectedResult);
+SELECT NEWID() AS RowId, @p0 AS ModuleName, t1.SiteId AS SiteId, @p1 AS AuthorizationUserId
+FROM SiteExtension AS t1
+WHERE ((t1.AttributeType = @p2) AND (t1.AttributeValue = @p3))
+)");
         }
 
         /// <summary>
@@ -329,20 +263,16 @@ insert into SiteAuthorizationSetting(RowId, ModuleName, SiteId, AuthorizationUse
         [TestMethod]
         public void Bulk_insert_qualifies_the_destination_table()
         {
-            var people = new Queryable<Person>(this.queryProvider);
-            Expression<Func<int>> expr = () => people.Where(x => x.Age > 18)
+            SqlAssert.Call(db => db.CreateQuery<Person>().Where(x => x.Age > 18)
                                                      .Select(x => new Person { Age = x.Age, FirstName = x.FirstName })
-                                                     .BulkInsert();
-
-            string expectedResult = @"
-insert into dbo.Person(AGE, FRST_NM)
+                                                     .BulkInsert(),
+                @"
+INSERT INTO dbo.Person(AGE, FRST_NM)
 (
-	select a_1.AGE as Age, a_1.FRST_NM as FirstName
-	from dbo.Person as a_1
-	where (a_1.AGE > 18)
-)
-";
-            Test("Bulk Insert Schema Qualification Test", expr.Body, expectedResult);
+SELECT t1.AGE AS Age, t1.FRST_NM AS FirstName
+FROM dbo.Person AS t1
+WHERE (t1.AGE > @p0)
+)");
         }
 
         /// <summary>
@@ -367,14 +297,13 @@ insert into dbo.Person(AGE, FRST_NM)
             Assert.AreEqual(nameof(QueryExtensions.Update), updateCall.Method.Name);
             Assert.AreEqual(typeof(QueryExtensions), updateCall.Method.DeclaringType);
 
-            string expectedResult = @"
-update a_1
-	set SerialNumber = 'ABC',
-		Description = 'Check'
-from	Asset as a_1
-where	(a_1.ItemId = '123')
-";
-            Test("Update Fluent API Without Output Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+UPDATE t1
+SET SerialNumber = @p0,
+	Description = @p1
+FROM Asset AS t1
+WHERE (t1.ItemId = @p2)");
         }
 
         /// <summary>
@@ -520,14 +449,13 @@ where	(a_1.ItemId = '123')
             Assert.AreEqual(SqlOutputSource.Inserted, rowIdColumn.Source,
                 "An update reports the row as it now stands.");
 
-            string expectedResult = @"
-update a_1
-	set Description = 'Check'
-output inserted.SerialNumber as SerialNumber, inserted.RowId as RowId
-from	Asset as a_1
-where	(a_1.ItemId = '123')
-";
-            Test("Update Fluent API Multiple Outputs Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+UPDATE t1
+SET Description = @p0
+OUTPUT inserted.SerialNumber AS SerialNumber, inserted.RowId AS RowId
+FROM Asset AS t1
+WHERE (t1.ItemId = @p1)");
         }
 
         /// <summary>
@@ -900,11 +828,10 @@ where	(a_1.ItemId = '123')
             Assert.AreEqual(nameof(QueryExtensions.Insert), insertCall.Method.Name);
             Assert.AreEqual(typeof(int), insertCall.Type);
 
-            string expectedResult = @"
-insert into dbo.Person (AGE, FRST_NM)
-values (42, 'John')
-";
-            Test("Insert Fluent API Without Output Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+INSERT INTO dbo.Person (AGE, FRST_NM)
+VALUES (@p0, @p1)");
         }
 
         [TestMethod]
@@ -925,12 +852,11 @@ values (42, 'John')
                 ((SqlOutputColumnExpression)x.ColumnExpression).Source == SqlOutputSource.Inserted));
             Assert.AreEqual(typeof(Dictionary<string, object>), provider.CreatedQueryElementType);
 
-            string expectedResult = @"
-insert into dbo.Person (AGE, FRST_NM)
-output inserted.ID as Id, inserted.FRST_NM as FirstName
-values (42, 'John')
-";
-            Test("Insert Fluent API Output Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+INSERT INTO dbo.Person (AGE, FRST_NM)
+OUTPUT inserted.ID AS Id, inserted.FRST_NM AS FirstName
+VALUES (@p0, @p1)");
         }
 
         [TestMethod]
@@ -1020,12 +946,11 @@ values (42, 'John')
             Assert.AreEqual(nameof(QueryExtensions.Delete), deleteCall.Method.Name);
             Assert.AreEqual(typeof(QueryExtensions), deleteCall.Method.DeclaringType);
 
-            string expectedResult = @"
-delete a_1
-from	Asset as a_1
-where	(a_1.ItemId = '123')
-";
-            Test("Delete Fluent API Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+DELETE t1
+FROM Asset AS t1
+WHERE (t1.ItemId = @p0)");
         }
 
         /// <summary>
@@ -1075,12 +1000,11 @@ where	(a_1.ItemId = '123')
             Assert.IsTrue(predicate.Compile()(new Asset { ItemId = "123", SerialNumber = "SN-1" }));
             Assert.IsFalse(predicate.Compile()(new Asset { ItemId = "123", SerialNumber = "SN-2" }));
 
-            string expectedResult = @"
-delete a_1
-from	Asset as a_1
-where	((a_1.ItemId = '123') and (a_1.SerialNumber = 'SN-1'))
-";
-            Test("Delete Fluent API Multiple Keys Test", provider.CapturedExpression, expectedResult);
+            SqlAssert.Captured(provider.CapturedExpression,
+                @"
+DELETE t1
+FROM Asset AS t1
+WHERE ((t1.ItemId = @p0) AND (t1.SerialNumber = @p1))");
         }
 
         /// <summary>

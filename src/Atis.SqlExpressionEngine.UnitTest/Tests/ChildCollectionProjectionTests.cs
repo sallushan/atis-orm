@@ -21,35 +21,41 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void ToList_on_a_navigation_in_projection_translates_to_a_queryable_column()
         {
-            var q = employees.Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.ToList() });
-            string expectedResult = @"
-select a_1.EmployeeId as EmployeeId, Queryable: {
-		(
-				select a_2.RowId as RowId, a_2.EmployeeId as EmployeeId, a_2.Degree as Degree, a_2.University as University
-				from EmployeeDegree as a_2
-				where (a_1.EmployeeId = a_2.EmployeeId)
-			)
-		} as Degrees
-from Employee as a_1
-";
-            Test("ToList in projection", q.Expression, expectedResult);
+            SqlAssert.QueryWithChildren(db => db.CreateQuery<Employee>().Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.ToList() }),
+                @"
+SELECT t1.EmployeeId AS ChildKey1, t1.EmployeeId AS EmployeeId
+FROM Employee AS t1", @"
+SELECT t1.RowId AS RowId, t1.EmployeeId AS EmployeeId, t1.Degree AS Degree, t1.University AS University, t2.ChildKey1 AS Key1
+FROM (
+SELECT DISTINCT t3.ChildKey1 AS ChildKey1
+FROM (
+SELECT t4.EmployeeId AS ChildKey1, t4.EmployeeId AS EmployeeId
+FROM Employee AS t4
+) AS t3
+) AS t2
+INNER JOIN EmployeeDegree AS t1 ON (t2.ChildKey1 = t1.EmployeeId)");
         }
 
         [TestMethod]
         public void ToArray_with_Where_on_a_navigation_in_projection_translates_to_a_queryable_column()
         {
-            var q = employees.Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.Where(d => d.University == "MIT").ToArray() });
-            string expectedResult = @"
-select a_1.EmployeeId as EmployeeId, Queryable: {
-		(
-				select a_2.RowId as RowId, a_2.EmployeeId as EmployeeId, a_2.Degree as Degree, a_2.University as University
-				from EmployeeDegree as a_2
-				where (a_1.EmployeeId = a_2.EmployeeId) and (a_2.University = 'MIT')
-			)
-		} as Degrees
-from Employee as a_1
-";
-            Test("ToArray with Where in projection", q.Expression, expectedResult);
+            SqlAssert.QueryWithChildren(db => db.CreateQuery<Employee>().Select(x => new { x.EmployeeId, Degrees = x.NavDegrees.Where(d => d.University == "MIT").ToArray() }),
+                @"
+SELECT t1.EmployeeId AS ChildKey1, t1.EmployeeId AS EmployeeId
+FROM Employee AS t1", @"
+SELECT t1.RowId AS RowId, t1.EmployeeId AS EmployeeId, t1.Degree AS Degree, t1.University AS University, t2.ChildKey1 AS Key1
+FROM (
+SELECT DISTINCT t3.ChildKey1 AS ChildKey1
+FROM (
+SELECT t4.EmployeeId AS ChildKey1, t4.EmployeeId AS EmployeeId
+FROM Employee AS t4
+) AS t3
+) AS t2
+INNER JOIN (
+SELECT t5.RowId AS RowId, t5.EmployeeId AS EmployeeId, t5.Degree AS Degree, t5.University AS University
+FROM EmployeeDegree AS t5
+WHERE (t5.University = @p0)
+) AS t1 ON (t2.ChildKey1 = t1.EmployeeId)");
         }
 
         #endregion

@@ -13,47 +13,41 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void CrossApply_after_Select_wraps_before_applying()
         {
-            Expression<Func<object>> q = () =>
-                queryProvider.DataSet<Equipment>()
+            SqlAssert.Call(db => db.CreateQuery<Equipment>()
                 .Select(e => new { e.EquipId, e.ItemId })
-                .CrossApply(x => queryProvider.DataSet<ItemBase>().Where(y => y.ItemId == x.ItemId).Take(1), (e, i) => new { e, i })
-                .Select(x => new { x.e.EquipId, x.i.ItemDescription });
-            const string expected = @"
-select a_2.EquipId as EquipId, a_3.ItemDescription as ItemDescription
-from (
-		select a_1.EquipId as EquipId, a_1.ItemId as ItemId
-		from Equipment as a_1
-	) as a_2
-		cross apply (
-			select top (1) a_4.ItemId as ItemId, a_4.ItemDescription as ItemDescription
-			from ItemBase as a_4
-			where (a_4.ItemId = a_2.ItemId)
-		) as a_3
-";
-            Test("cross apply after select", q.Body, expected);
+                .CrossApply(x => db.CreateQuery<ItemBase>().Where(y => y.ItemId == x.ItemId).Take(1), (e, i) => new { e, i })
+                .Select(x => new { x.e.EquipId, x.i.ItemDescription }),
+                @"
+SELECT t1.EquipId AS EquipId, t2.ItemDescription AS ItemDescription
+FROM (
+SELECT t3.EquipId AS EquipId, t3.ItemId AS ItemId
+FROM Equipment AS t3
+) AS t1
+CROSS APPLY (
+SELECT TOP (1) t4.ItemId AS ItemId, t4.ItemDescription AS ItemDescription
+FROM ItemBase AS t4
+WHERE (t4.ItemId = t1.ItemId)
+) AS t2");
         }
 
         [TestMethod]
         public void OuterApply_after_Take_wraps_before_applying()
         {
-            Expression<Func<object>> q = () =>
-                queryProvider.DataSet<Equipment>()
+            SqlAssert.Call(db => db.CreateQuery<Equipment>()
                 .Take(5)
-                .OuterApply(x => queryProvider.DataSet<ItemBase>().Where(y => y.ItemId == x.ItemId).Take(1), (e, i) => new { e, i })
-                .Select(x => new { x.e.EquipId, x.i.ItemDescription });
-            const string expected = @"
-select a_2.EquipId as EquipId, a_3.ItemDescription as ItemDescription
-from (
-		select top (5) a_1.EquipId as EquipId, a_1.Model as Model, a_1.ItemId as ItemId
-		from Equipment as a_1
-	) as a_2
-		outer apply (
-			select top (1) a_4.ItemId as ItemId, a_4.ItemDescription as ItemDescription
-			from ItemBase as a_4
-			where (a_4.ItemId = a_2.ItemId)
-		) as a_3
-";
-            Test("outer apply after take", q.Body, expected);
+                .OuterApply(x => db.CreateQuery<ItemBase>().Where(y => y.ItemId == x.ItemId).Take(1), (e, i) => new { e, i })
+                .Select(x => new { x.e.EquipId, x.i.ItemDescription }),
+                @"
+SELECT t1.EquipId AS EquipId, t2.ItemDescription AS ItemDescription
+FROM (
+SELECT TOP (5) t3.EquipId AS EquipId, t3.Model AS Model, t3.ItemId AS ItemId
+FROM Equipment AS t3
+) AS t1
+OUTER APPLY (
+SELECT TOP (1) t4.ItemId AS ItemId, t4.ItemDescription AS ItemDescription
+FROM ItemBase AS t4
+WHERE (t4.ItemId = t1.ItemId)
+) AS t2");
         }
 
         [TestMethod]
@@ -61,16 +55,14 @@ from (
         {
             // The early WrapIfRequired(Join) is what makes this refuse. Without it the join is applied inside the
             // TOP (5) and the SQL is silently different (the Take would run after the left join).
-            var q =
-                queryProvider.From(() => new
+            SqlAssert.Fails<InvalidCastException>(db => db.Source().From(() => new
                 {
                     s = QueryExtensions.Table<Student>(),
                     sg = QueryExtensions.Table<StudentGrade>(),
                 })
                 .Take(5)
-                .LeftJoin(x => x.sg, j => j.s.StudentId == j.sg.StudentId);
-            var ex = Assert.Throws<InvalidCastException>(() => Test("left join after take", q.Expression, ""));
-            StringAssert.Contains(ex.Message, "data source selection in the join method must be a data source");
+                .LeftJoin(x => x.sg, j => j.s.StudentId == j.sg.StudentId),
+                "data source selection in the join method must be a data source");
         }
     }
 }

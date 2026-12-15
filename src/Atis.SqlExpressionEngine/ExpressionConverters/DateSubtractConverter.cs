@@ -75,9 +75,10 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             if (collection.SqlExpressions.Count() != 2)
                 throw new ArgumentException($"Expected 2 children, but got {collection.SqlExpressions.Count()}.");
 
-            // dateField.Subtract(otherField).Seconds
-            var dateStart = collection.SqlExpressions.ElementAt(0);
-            var dateEnd = collection.SqlExpressions.ElementAt(1);
+            // dateField.Subtract(otherField).Seconds is dateField - otherField. DATEDIFF(part, start, end) is end - start,
+            // so the receiver (child 0) is the END and the argument (child 1) is the START.
+            var dateEnd = collection.SqlExpressions.ElementAt(0);
+            var dateStart = collection.SqlExpressions.ElementAt(1);
             SqlDatePart datePart;
             switch(this.Expression.Member.Name)
             {

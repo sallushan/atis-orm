@@ -468,20 +468,13 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Delimited_translates_as_the_value_list_it_stands_for()
         {
-            // The unit-test translator inlines values, so it can show the whole expanded list from the string
-            // it was translated with. Production cannot - there the count belongs to the execution - and that
-            // asymmetry is the same one the multi-value LIKE already has.
+            // The delimited string is split into one parameter per value.
             var departments = "HR,IT";
-            var employees = new Queryable<Employee>(this.queryProvider);
-            var q = employees.Where(x => WhereBuilder.In(x.Department, WhereBuilder.Delimited(departments)));
-
-            string expectedResult = @"
-select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.Department as Department, a_1.ManagerId as ManagerId
-	from	Employee as a_1
-	where	(1 = 1 and a_1.Department in ('HR','IT'))
-";
-
-            Test("Delimited IN Test", q.Expression, expectedResult);
+            SqlAssert.Query(db => db.CreateQuery<Employee>().Where(x => WhereBuilder.In(x.Department, WhereBuilder.Delimited(departments))),
+                @"
+SELECT t1.RowId AS RowId, t1.EmployeeId AS EmployeeId, t1.Name AS Name, t1.Department AS Department, t1.ManagerId AS ManagerId
+FROM Employee AS t1
+WHERE (t1.Department IN (@p0_1, @p0_2))");
         }
 
         [TestMethod]

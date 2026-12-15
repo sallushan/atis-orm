@@ -116,15 +116,17 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Table_form_and_DataSet_Schema_form_give_the_same_sql()
         {
-            var viaTable = queryProvider.From(() => new { e = QueryExtensions.Table<Employee>(), ed = QueryExtensions.Table<EmployeeDegree>() });
-            var viaSchema = queryProvider.From(() => new { e = queryProvider.DataSet<Employee>().Schema(), ed = queryProvider.DataSet<EmployeeDegree>().Schema() });
-            string expected = @"
-select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.Department as Department, a_1.ManagerId as ManagerId, a_2.RowId as RowId_1, a_2.EmployeeId as EmployeeId_1, a_2.Degree as Degree, a_2.University as University
-	from	Employee as a_1
-		cross join EmployeeDegree as a_2
-";
-            Test("Table form", viaTable.Expression, expected);
-            Test("DataSet.Schema form", viaSchema.Expression, expected);
+            // Both spellings of "these two tables side by side" have to give the same SQL.
+            SqlAssert.Query(db => db.Source().From(() => new { e = QueryExtensions.Table<Employee>(), ed = QueryExtensions.Table<EmployeeDegree>() }),
+                @"
+SELECT t1.RowId AS RowId, t1.EmployeeId AS EmployeeId, t1.Name AS Name, t1.Department AS Department, t1.ManagerId AS ManagerId, t2.RowId AS RowId_1, t2.EmployeeId AS EmployeeId_1, t2.Degree AS Degree, t2.University AS University
+FROM Employee AS t1
+CROSS JOIN EmployeeDegree AS t2");
+            SqlAssert.Query(db => db.Source().From(() => new { e = db.CreateQuery<Employee>().Schema(), ed = db.CreateQuery<EmployeeDegree>().Schema() }),
+                @"
+SELECT t1.RowId AS RowId, t1.EmployeeId AS EmployeeId, t1.Name AS Name, t1.Department AS Department, t1.ManagerId AS ManagerId, t2.RowId AS RowId_1, t2.EmployeeId AS EmployeeId_1, t2.Degree AS Degree, t2.University AS University
+FROM Employee AS t1
+CROSS JOIN EmployeeDegree AS t2");
         }
     }
 }

@@ -7,96 +7,90 @@
         [TestMethod]
         public void From_multiple_data_sources()
         {
-            var q = queryProvider.From(() => new { e = QueryExtensions.Table<Employee>(), ed = QueryExtensions.Table<EmployeeDegree>() });
-            string expectedResult = @"
-select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.Department as Department, a_1.ManagerId as ManagerId, a_2.RowId as RowId_1, a_2.EmployeeId as EmployeeId_1, a_2.Degree as Degree, a_2.University as University
-	from	Employee as a_1
-		cross join EmployeeDegree as a_2
-";
-            Test("Multiple Data Sources Test", q.Expression, expectedResult);
+            SqlAssert.Query(db => db.Source().From(() => new { e = QueryExtensions.Table<Employee>(), ed = QueryExtensions.Table<EmployeeDegree>() }),
+                @"
+SELECT t1.RowId AS RowId, t1.EmployeeId AS EmployeeId, t1.Name AS Name, t1.Department AS Department, t1.ManagerId AS ManagerId, t2.RowId AS RowId_1, t2.EmployeeId AS EmployeeId_1, t2.Degree AS Degree, t2.University AS University
+FROM Employee AS t1
+CROSS JOIN EmployeeDegree AS t2");
         }
 
         [TestMethod]
         public void From_multiple_sub_queries()
         {
-            var q = queryProvider.From(() => new
+            SqlAssert.Query(db => db.Source().From(() => new
             {
-                s = queryProvider.DataSet<Student>().Where(x => x.Address.Contains("KHI")).Schema(),
-                sg = queryProvider.DataSet<StudentGrade>().Where(x => x.Grade == "5").Schema(),
-            });
-            var expectedResult = @$"
-    select a_2.StudentId as StudentId, a_2.Name as Name, a_2.Address as Address, a_2.Age as Age, a_2.AdmissionDate as AdmissionDate, a_2.RecordCreateDate as RecordCreateDate, a_2.RecordUpdateDate as RecordUpdateDate, a_2.StudentType as StudentType, a_2.CountryID as CountryID, a_2.HasScholarship as HasScholarship, a_3.RowId as RowId, a_3.StudentId as StudentId_1, a_3.Grade as Grade
-	from (
-			select a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-			from Student as a_1
-			where (a_1.Address like '%' + 'KHI' + '%')
-		) as a_2
-			cross join (
-				select a_4.RowId as RowId, a_4.StudentId as StudentId, a_4.Grade as Grade
-				from StudentGrade as a_4
-				where (a_4.Grade = '5')
-			) as a_3
-";
-            Test("Multiple Sub Query Data Sources Test", q.Expression, expectedResult);
+                s = db.CreateQuery<Student>().Where(x => x.Address.Contains("KHI")).Schema(),
+                sg = db.CreateQuery<StudentGrade>().Where(x => x.Grade == "5").Schema(),
+            }),
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship, t2.RowId AS RowId, t2.StudentId AS StudentId_1, t2.Grade AS Grade
+FROM (
+SELECT t3.StudentId AS StudentId, t3.Name AS Name, t3.Address AS Address, t3.Age AS Age, t3.AdmissionDate AS AdmissionDate, t3.RecordCreateDate AS RecordCreateDate, t3.RecordUpdateDate AS RecordUpdateDate, t3.StudentType AS StudentType, t3.CountryID AS CountryID, t3.HasScholarship AS HasScholarship
+FROM Student AS t3
+WHERE (t3.Address LIKE '%' + @p0 + '%')
+) AS t1
+CROSS JOIN (
+SELECT t4.RowId AS RowId, t4.StudentId AS StudentId, t4.Grade AS Grade
+FROM StudentGrade AS t4
+WHERE (t4.Grade = @p1)
+) AS t2");
         }
 
         [TestMethod]
         public void From_mixed_data_sources_with_different_query_methods()
         {
-            var q =
-            queryProvider.From(() => new
+            SqlAssert.Query(db =>
             {
-                s = queryProvider.DataSet<Student>().Where(x => x.Address.Contains("KHI")).Schema(),
+                var q =
+                db.Source().From(() => new
+                {
+                s = db.CreateQuery<Student>().Where(x => x.Address.Contains("KHI")).Schema(),
                 sg = QueryExtensions.Table<StudentGrade>(),
-            })
-            .Where(p1 => p1.s.StudentId == p1.sg.StudentId)
-            .Take(5)
-            .OrderBy(x => x.s.StudentId)
-            .Select(x => new { x.s.StudentId, x.sg.Grade, SgStudentId = x.sg.StudentId });
-            ;
-            var expectedResult = @$"
-select	a_4.StudentId as StudentId, a_4.Grade as Grade, a_4.StudentId_1 as SgStudentId
-	from	(
-		select	top (5)	a_2.StudentId as StudentId, a_2.Name as Name, a_2.Address as Address, a_2.Age as Age, a_2.AdmissionDate as AdmissionDate, a_2.RecordCreateDate as RecordCreateDate, a_2.RecordUpdateDate as RecordUpdateDate, a_2.StudentType as StudentType, a_2.CountryID as CountryID, a_2.HasScholarship as HasScholarship, a_3.RowId as RowId, a_3.StudentId as StudentId_1, a_3.Grade as Grade
-		from	(
-			select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-			from	Student as a_1
-			where	(a_1.Address like '%' + 'KHI' + '%')
-		) as a_2
-			cross join StudentGrade as a_3
-		where	(a_2.StudentId = a_3.StudentId)
-	) as a_4
-	order by a_4.StudentId asc
-";
-            Test("Multiple Sub Query Data Sources Complex Test", q.Expression, expectedResult);
+                })
+                .Where(p1 => p1.s.StudentId == p1.sg.StudentId)
+                .Take(5)
+                .OrderBy(x => x.s.StudentId)
+                .Select(x => new { x.s.StudentId, x.sg.Grade, SgStudentId = x.sg.StudentId });
+                ;
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Grade AS Grade, t1.StudentId_1 AS SgStudentId
+FROM (
+SELECT TOP (5) t2.StudentId AS StudentId, t2.Name AS Name, t2.Address AS Address, t2.Age AS Age, t2.AdmissionDate AS AdmissionDate, t2.RecordCreateDate AS RecordCreateDate, t2.RecordUpdateDate AS RecordUpdateDate, t2.StudentType AS StudentType, t2.CountryID AS CountryID, t2.HasScholarship AS HasScholarship, t3.RowId AS RowId, t3.StudentId AS StudentId_1, t3.Grade AS Grade
+FROM (
+SELECT t4.StudentId AS StudentId, t4.Name AS Name, t4.Address AS Address, t4.Age AS Age, t4.AdmissionDate AS AdmissionDate, t4.RecordCreateDate AS RecordCreateDate, t4.RecordUpdateDate AS RecordUpdateDate, t4.StudentType AS StudentType, t4.CountryID AS CountryID, t4.HasScholarship AS HasScholarship
+FROM Student AS t4
+WHERE (t4.Address LIKE '%' + @p0 + '%')
+) AS t2
+CROSS JOIN StudentGrade AS t3
+WHERE (t2.StudentId = t3.StudentId)
+) AS t1
+ORDER BY t1.StudentId ASC");
         }
 
         [TestMethod]
         public void From_mixed_data_sources_then_new_data_source_added_using_dynamic_joining()
         {
-            var queryProvider = new QueryProvider();
-            var q = queryProvider                            .From(() => new
+            SqlAssert.Query(db => db.Source().From(() => new
                             {
-                                q1 = queryProvider.From(() => new { e = QueryExtensions.Table<Employee>(), ed = QueryExtensions.Table<EmployeeDegree>() })
+                                q1 = db.Source().From(() => new { e = QueryExtensions.Table<Employee>(), ed = QueryExtensions.Table<EmployeeDegree>() })
                                                             .LeftJoin(f1 => f1.ed, fj1 => fj1.e.EmployeeId == fj1.ed.EmployeeId)
                                                             .Schema(),
                                 m = QueryExtensions.Table<Employee>()
                             })
                             .LeftJoin(f2 => f2.m, fj2 => fj2.q1.e.ManagerId == fj2.m.EmployeeId)
-                            .LeftJoin(new Queryable<Employee>(queryProvider), (o, j3) => new { o, m2 = j3 }, n => n.o.q1.e.ManagerId == n.m2.EmployeeId)
-                            .Select(x => new { EmRowId = x.o.q1.e.RowId, EdRowId = x.o.q1.ed.RowId, M1RowId = x.o.m.RowId, M2RowId = x.m2.RowId })
-                            ;
-            string expectedResult = @"
-select	a_3.RowId as EmRowId, a_3.RowId_1 as EdRowId, a_4.RowId as M1RowId, a_5.RowId as M2RowId
-	from	(
-		select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.Department as Department, a_1.ManagerId as ManagerId, a_2.RowId as RowId_1, a_2.EmployeeId as EmployeeId_1, a_2.Degree as Degree, a_2.University as University
-		from	Employee as a_1
-			left join EmployeeDegree as a_2 on (a_1.EmployeeId = a_2.EmployeeId)
-	) as a_3
-		left join Employee as a_4 on (a_3.ManagerId = a_4.EmployeeId)
-		left join Employee as a_5 on (a_3.ManagerId = a_5.EmployeeId)
-";
-            Test("Nested From Test", q.Expression, expectedResult);
+                            .LeftJoin(db.CreateQuery<Employee>(), (o, j3) => new { o, m2 = j3 }, n => n.o.q1.e.ManagerId == n.m2.EmployeeId)
+                            .Select(x => new { EmRowId = x.o.q1.e.RowId, EdRowId = x.o.q1.ed.RowId, M1RowId = x.o.m.RowId, M2RowId = x.m2.RowId }),
+                @"
+SELECT t1.RowId AS EmRowId, t1.RowId_1 AS EdRowId, t2.RowId AS M1RowId, t3.RowId AS M2RowId
+FROM (
+SELECT t4.RowId AS RowId, t4.EmployeeId AS EmployeeId, t4.Name AS Name, t4.Department AS Department, t4.ManagerId AS ManagerId, t5.RowId AS RowId_1, t5.EmployeeId AS EmployeeId_1, t5.Degree AS Degree, t5.University AS University
+FROM Employee AS t4
+LEFT JOIN EmployeeDegree AS t5 ON (t4.EmployeeId = t5.EmployeeId)
+) AS t1
+LEFT JOIN Employee AS t2 ON (t1.ManagerId = t2.EmployeeId)
+LEFT JOIN Employee AS t3 ON (t1.ManagerId = t3.EmployeeId)");
         }
     }
 }

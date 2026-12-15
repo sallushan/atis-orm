@@ -248,10 +248,15 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Unit_test_translator_writes_the_same_shape()
         {
-            var employees = new Queryable<Employee>(queryProvider);
-            var q = employees.Select(x => new { Rn = Sql.RowNumber(Sql.Over().PartitionBy(x.Department).OrderByDescending(x.Name)), L = SqlServerFunctions.Len(x.Name) });
-            Test("window and template through the test translator", q.Expression,
-                @"select ROW_NUMBER() OVER (PARTITION BY a_1.Department ORDER BY a_1.Name DESC) as Rn, Len(a_1.Name) as L from Employee as a_1");
+            SqlAssert.Query(db =>
+            {
+                var employees = db.CreateQuery<Employee>();
+                var q = employees.Select(x => new { Rn = Sql.RowNumber(Sql.Over().PartitionBy(x.Department).OrderByDescending(x.Name)), L = SqlServerFunctions.Len(x.Name) });
+                return q;
+            },
+                @"
+SELECT ROW_NUMBER() OVER (PARTITION BY t1.Department ORDER BY t1.Name DESC) AS Rn, Len(t1.Name) AS L
+FROM Employee AS t1");
         }
 
         [TestMethod]
@@ -353,10 +358,15 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Unit_test_translator_writes_windowed_aggregates()
         {
-            var details = new Queryable<StudentGradeDetail>(queryProvider);
-            var q = details.Select(x => new { S = Sql.Sum(x.MarksGained, Sql.Over().OrderBy(x.RowId).Rows(WindowFrameBound.UnboundedPreceding)), N = Sql.Count(Sql.Over()) });
-            Test("windowed aggregates through the test translator", q.Expression,
-                @"select SUM(a_1.MarksGained) OVER (ORDER BY a_1.RowId ASC ROWS UNBOUNDED PRECEDING) as S, COUNT(*) OVER () as N from StudentGradeDetail as a_1");
+            SqlAssert.Query(db =>
+            {
+                var details = db.CreateQuery<StudentGradeDetail>();
+                var q = details.Select(x => new { S = Sql.Sum(x.MarksGained, Sql.Over().OrderBy(x.RowId).Rows(WindowFrameBound.UnboundedPreceding)), N = Sql.Count(Sql.Over()) });
+                return q;
+            },
+                @"
+SELECT SUM(t1.MarksGained) OVER (ORDER BY t1.RowId ASC ROWS UNBOUNDED PRECEDING) AS S, COUNT(*) OVER () AS N
+FROM StudentGradeDetail AS t1");
         }
 
         [TestMethod]
@@ -371,10 +381,15 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Unit_test_translator_writes_the_frame()
         {
-            var employees = new Queryable<Employee>(queryProvider);
-            var q = employees.Select(x => new { A = Sql.LastValue(x.Name, Sql.Over().OrderBy(x.Name).Rows(WindowFrameBound.Preceding, 2, WindowFrameBound.CurrentRow)) });
-            Test("frame through the test translator", q.Expression,
-                @"select LAST_VALUE(a_1.Name) OVER (ORDER BY a_1.Name ASC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) as A from Employee as a_1");
+            SqlAssert.Query(db =>
+            {
+                var employees = db.CreateQuery<Employee>();
+                var q = employees.Select(x => new { A = Sql.LastValue(x.Name, Sql.Over().OrderBy(x.Name).Rows(WindowFrameBound.Preceding, 2, WindowFrameBound.CurrentRow)) });
+                return q;
+            },
+                @"
+SELECT LAST_VALUE(t1.Name) OVER (ORDER BY t1.Name ASC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS A
+FROM Employee AS t1");
         }
 
         [TestMethod]

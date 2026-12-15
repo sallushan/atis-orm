@@ -7,69 +7,81 @@
         [TestMethod]
         public void Calculated_property_defined_on_interface_with_query_performed_on_interface()
         {
-            var employees = new Queryable<Employee>(new QueryProvider());
-            IQueryable<IFullName> q1 = employees;
-            var q = q1.Where(x => x.CalcFullName.Contains("Abc"));
-            string expectedResult = @"
-select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.Department as Department, a_1.ManagerId as ManagerId
-	from	Employee as a_1
-	where	(a_1.Name like '%' + 'Abc' + '%')
-";
-
-            Test("Calculated Property in Interface Test", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var employees = db.CreateQuery<Employee>();
+                IQueryable<IFullName> q1 = employees;
+                var q = q1.Where(x => x.CalcFullName.Contains("Abc"));
+                return q;
+            },
+                @"
+SELECT t1.RowId AS RowId, t1.EmployeeId AS EmployeeId, t1.Name AS Name, t1.Department AS Department, t1.ManagerId AS ManagerId
+FROM Employee AS t1
+WHERE (t1.Name LIKE '%' + @p0 + '%')");
         }
 
 
         [TestMethod]
         public void Calculated_property_in_Where_test()
         {
-            var marksheets = new Queryable<Marksheet>(new QueryProvider());
+            SqlAssert.Query(db =>
+            {
+                var marksheets = db.CreateQuery<Marksheet>();
 
-            var q = marksheets.Where(x => x.CalcPercentage > 50).Select(x => new { x.Course, x.Grade });
-
-            string expectedResult = @"
-    select	a_1.Course as Course, a_1.Grade as Grade
-	from	Marksheet as a_1
-	where	(case when (a_1.TotalMarks > 0) then ((a_1.MarksGained / a_1.TotalMarks) * 100.0) else 0 end > 50)
-";
-            Test("Calculated Property Test", q.Expression, expectedResult);
+                var q = marksheets.Where(x => x.CalcPercentage > 50).Select(x => new { x.Course, x.Grade });
+                return q;
+            },
+                @"
+SELECT t1.Course AS Course, t1.Grade AS Grade
+FROM Marksheet AS t1
+WHERE (CASE WHEN (t1.TotalMarks > @p0) THEN ((t1.MarksGained / t1.TotalMarks) * @p1) ELSE @p2 END > @p3)");
         }
 
         [TestMethod]
         public void Multiple_children_navigation_used_in_calculated_property()
         {
-            var invoices = new Queryable<Invoice>(new QueryProvider());
-            // below Calculated property contains multiple children navigation
-            var q = invoices.Where(x => x.CalcInvoiceTotal > 100).Select(x => new { x.InvoiceId, x.InvoiceDate });
-            string expectedResult = @"
-select	a_1.InvoiceId as InvoiceId, a_1.InvoiceDate as InvoiceDate
-	from	Invoice as a_1
-	where	((
-		select	Sum(a_2.LineTotal) as Col1
-		from	InvoiceDetail as a_2
-		where	(a_1.RowId = a_2.InvoiceId)
-	) > 100)
-";
-            Test("Calculated Property With Navigation Test", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var invoices = db.CreateQuery<Invoice>();
+                // below Calculated property contains multiple children navigation
+                var q = invoices.Where(x => x.CalcInvoiceTotal > 100).Select(x => new { x.InvoiceId, x.InvoiceDate });
+                return q;
+            },
+                @"
+SELECT t1.InvoiceId AS InvoiceId, t1.InvoiceDate AS InvoiceDate
+FROM Invoice AS t1
+WHERE ((
+SELECT Sum(t2.LineTotal) AS Col1
+FROM InvoiceDetail AS t2
+WHERE (t1.RowId = t2.InvoiceId)
+) > @p0)");
         }
 
         [TestMethod]
         public void Calculated_property_on_sub_query_level_with_parent_full_select()
         {
-            var employees = new Queryable<Employee>(new QueryProvider());
-            var q = employees.Select(x => x).Select(x => new { x.CalcFullName });
-            string expectedResult = null;
-            Test("Calculated property on sub query level with parent full select", q.Expression, expectedResult);
+            SqlAssert.Query(db => db.CreateQuery<Employee>().Select(x => x).Select(x => new { x.CalcFullName }), @"
+SELECT t1.Name AS CalcFullName
+FROM (
+SELECT t2.RowId AS RowId, t2.EmployeeId AS EmployeeId, t2.Name AS Name, t2.Department AS Department, t2.ManagerId AS ManagerId
+FROM Employee AS t2
+) AS t1");
         }
 
 
         [TestMethod]
         public void Calculated_property_on_sub_query_level_with_calc_sub_query_select()
         {
-            var invoices = new Queryable<Invoice>(new QueryProvider());
-            var q = invoices.Select(x => x).Select(x => new { x.CalcInvoiceTotal });
-            string expectedResult = null;
-            Test("Calculated property on sub query level with calc sub query full select", q.Expression, expectedResult);
+            SqlAssert.Query(db => db.CreateQuery<Invoice>().Select(x => x).Select(x => new { x.CalcInvoiceTotal }), @"
+SELECT (
+SELECT Sum(t1.LineTotal) AS Col1
+FROM InvoiceDetail AS t1
+WHERE (t2.RowId = t1.InvoiceId)
+) AS CalcInvoiceTotal
+FROM (
+SELECT t3.RowId AS RowId, t3.InvoiceId AS InvoiceId, t3.InvoiceDate AS InvoiceDate, t3.Description AS Description, t3.CustomerId AS CustomerId, t3.DueDate AS DueDate
+FROM Invoice AS t3
+) AS t2");
         }
 
     }

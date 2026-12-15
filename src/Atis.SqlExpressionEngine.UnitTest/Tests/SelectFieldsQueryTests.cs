@@ -25,19 +25,18 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Selects_only_the_named_fields()
         {
-            var people = new Queryable<Person>(this.queryProvider);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
 
-            var q = people.Where(x => x.Id == 1)
-                          .SelectFields(x => new object[] { x.FirstName, x.Age });
-
-            string expectedResult = @"
-(
-	select a_1.FRST_NM as FirstName, a_1.AGE as Age
-	from dbo.Person as a_1
-	where (a_1.ID = 1)
-)
-";
-            Test("SelectFields narrows the select list", q.Expression, expectedResult);
+                var q = people.Where(x => x.Id == 1)
+                .SelectFields(x => new object[] { x.FirstName, x.Age });
+                return q;
+            },
+                @"
+SELECT t1.FRST_NM AS FirstName, t1.AGE AS Age
+FROM dbo.Person AS t1
+WHERE (t1.ID = @p0)");
         }
 
         /// <summary>
@@ -55,17 +54,16 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Aliases_by_member_name_not_column_name()
         {
-            var people = new Queryable<Person>(this.queryProvider);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
 
-            var q = people.SelectFields(x => new object[] { x.Id, x.LastName, x.MiddleInitial });
-
-            string expectedResult = @"
-(
-	select a_1.ID as Id, a_1.LAST_NM as LastName, a_1.MID_INIT as MiddleInitial
-	from dbo.Person as a_1
-)
-";
-            Test("SelectFields aliases by member name", q.Expression, expectedResult);
+                var q = people.SelectFields(x => new object[] { x.Id, x.LastName, x.MiddleInitial });
+                return q;
+            },
+                @"
+SELECT t1.ID AS Id, t1.LAST_NM AS LastName, t1.MID_INIT AS MiddleInitial
+FROM dbo.Person AS t1");
         }
 
         /// <summary>
@@ -76,21 +74,20 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Wraps_a_query_that_is_already_projected()
         {
-            var people = new Queryable<Person>(this.queryProvider);
+            SqlAssert.Query(db =>
+            {
+                var people = db.CreateQuery<Person>();
 
-            var q = people.Select(x => new { x.FirstName, x.Age })
-                          .SelectFields(x => new object[] { x.Age });
-
-            string expectedResult = @"
-(
-	select a_2.Age as Age
-	from (
-			select a_1.FRST_NM as FirstName, a_1.AGE as Age
-			from dbo.Person as a_1
-		) as a_2
-)
-";
-            Test("SelectFields after a projection", q.Expression, expectedResult);
+                var q = people.Select(x => new { x.FirstName, x.Age })
+                .SelectFields(x => new object[] { x.Age });
+                return q;
+            },
+                @"
+SELECT t1.Age AS Age
+FROM (
+SELECT t2.FRST_NM AS FirstName, t2.AGE AS Age
+FROM dbo.Person AS t2
+) AS t1");
         }
 
         // ---------------------------------------------------------------------------------------

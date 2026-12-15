@@ -8,50 +8,59 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestMethod]
         public void Not_operator_on_boolean_field_in_where()
         {
-            var studentExtensions = new Queryable<StudentExtension>(queryProvider);
-            var q = studentExtensions
-                        .Where(x => !x.IsDeleted && !(x.HasScholarship ?? false))
-                        .Select(x => new { x.StudentId, x.Name });
-
-            string expectedSql = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name
-	from	StudentExtension as a_1
-	where	(not (a_1.IsDeleted = 1) and not (isnull(a_1.HasScholarship, 0) = 1))
-";
-
-            Test("Not operator on boolean field in where", q.Expression, expectedSql);
+            SqlAssert.Query(db =>
+            {
+                var studentExtensions = db.CreateQuery<StudentExtension>();
+                var q = studentExtensions
+                .Where(x => !x.IsDeleted && !(x.HasScholarship ?? false))
+                .Select(x => new { x.StudentId, x.Name });
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name
+FROM StudentExtension AS t1
+WHERE (NOT (t1.IsDeleted = 1) AND NOT (COALESCE(t1.HasScholarship, @p0) = 1))");
         }
 
 
         [TestMethod]
         public void Direct_boolean_field_selected_in_Where_predicate()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students.Where(x => x.HasScholarship ?? false).Select(x => new { x.StudentId, x.Name });
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name
-	from	Student as a_1
-	where	(isnull(a_1.HasScholarship, 0) = 1)
-";
-            Test("Direct boolean field selected in Where predicate", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students.Where(x => x.HasScholarship ?? false).Select(x => new { x.StudentId, x.Name });
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name
+FROM Student AS t1
+WHERE (COALESCE(t1.HasScholarship, @p0) = 1)");
         }
 
         [TestMethod]
         public void Sql_function_usage_within_linq_expression()
         {
-            var students = new Queryable<Student>(queryProvider);
-            var q = students
-                        .Where(x => x.CountryID == "123" && IsAsianCountry(x.CountryID, x.Age > 18))
-                        .Select(x => new { x.StudentId, x.Name, IsAsianCountry = IsAsianCountry(x.CountryID, !(x.Age > 18)) });
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, dbo.FUNC_IS_ASIAN_COUNTRY(a_1.CountryID, case when not (a_1.Age > 18) then 1 else 0 end) as IsAsianCountry
-	from	Student as a_1
-	where	((a_1.CountryID = '123') and (dbo.FUNC_IS_ASIAN_COUNTRY(a_1.CountryID, case when (a_1.Age > 18) then 1 else 0 end) = 1))
-";
-            Test("Sql function usage within linq expression", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var students = db.CreateQuery<Student>();
+                var q = students
+                .Where(x => x.CountryID == "123" && IsAsianCountry(x.CountryID, x.Age > 18))
+                .Select(x => new { x.StudentId, x.Name, IsAsianCountry = IsAsianCountry(x.CountryID, !(x.Age > 18)) });
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, dbo.FUNC_IS_ASIAN_COUNTRY(t1.CountryID, CASE WHEN NOT (t1.Age > @p0) THEN 1 ELSE 0 END) AS IsAsianCountry
+FROM Student AS t1
+WHERE ((t1.CountryID = @p1) AND (dbo.FUNC_IS_ASIAN_COUNTRY(t1.CountryID, CASE WHEN (t1.Age > @p2) THEN 1 ELSE 0 END) = 1))",
+                sqlServer: @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, dbo.FUNC_IS_ASIAN_COUNTRY(t1.CountryID, CASE WHEN NOT (t1.Age > @p0) THEN cast(1 as bit) ELSE cast(0 as bit) END) AS IsAsianCountry
+FROM Student AS t1
+WHERE ((t1.CountryID = @p1) AND (dbo.FUNC_IS_ASIAN_COUNTRY(t1.CountryID, CASE WHEN (t1.Age > @p2) THEN cast(1 as bit) ELSE cast(0 as bit) END) = 1))");
         }
 
         [SqlFunction("dbo.FUNC_IS_ASIAN_COUNTRY")]
+        [Atis.Orm.Annotations.SqlFunction(FunctionName = "dbo.FUNC_IS_ASIAN_COUNTRY")]
         public static bool IsAsianCountry(string countryId, bool useDefault)
         {
             throw new NotImplementedException();
@@ -61,76 +70,78 @@ select	a_1.StudentId as StudentId, a_1.Name as Name, dbo.FUNC_IS_ASIAN_COUNTRY(a
         [TestMethod]
         public void Where_clause_rewrites_nullable_bool_to_equal_true()
         {
-            var studentExtensions = new Queryable<StudentExtension>(queryProvider);            
-            var q = studentExtensions.Where(x => x.HasScholarship ?? false).Select(x=> new { x.StudentId, x.Name });
-            string expectedResult = @"
-select  a_1.StudentId as StudentId, a_1.Name as Name
-from    StudentExtension as a_1
-where   (isnull(a_1.HasScholarship, 0) = 1)
-";
-
-            Test("Where clause rewrites nullable bool to equal true", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentExtensions = db.CreateQuery<StudentExtension>();            
+                var q = studentExtensions.Where(x => x.HasScholarship ?? false).Select(x=> new { x.StudentId, x.Name });
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name
+FROM StudentExtension AS t1
+WHERE (COALESCE(t1.HasScholarship, @p0) = 1)");
         }
 
 
         [TestMethod]
         public void OrElse_expression_rewrites_left_side()
         {
-            var studentExtensions = new Queryable<StudentExtension>(queryProvider);
-            var q = studentExtensions.Where(x => (x.HasScholarship ?? false) || x.IsDeleted == false).Select(x => new { x.StudentId, x.Name });
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name
-	from	StudentExtension as a_1
-	where	((isnull(a_1.HasScholarship, 0) = 1) or (a_1.IsDeleted = 0))
-";
-
-            Test("OrElse expression rewrites left side", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentExtensions = db.CreateQuery<StudentExtension>();
+                var q = studentExtensions.Where(x => (x.HasScholarship ?? false) || x.IsDeleted == false).Select(x => new { x.StudentId, x.Name });
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name
+FROM StudentExtension AS t1
+WHERE ((COALESCE(t1.HasScholarship, @p0) = 1) OR (t1.IsDeleted = @p1))");
         }
 
         [TestMethod]
         public void Select_projection_does_not_rewrite()
         {
-            var studentExtensions = new Queryable<StudentExtension>(queryProvider);
-            var q = studentExtensions.Select(x => new { Flag = x.IsDeleted });
-
-            string expectedResult = @"
-select	a_1.IsDeleted as Flag
-	from	StudentExtension as a_1
-";
-
-            Test("Select projection does not rewrite", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentExtensions = db.CreateQuery<StudentExtension>();
+                var q = studentExtensions.Select(x => new { Flag = x.IsDeleted });
+                return q;
+            },
+                @"
+SELECT t1.IsDeleted AS Flag
+FROM StudentExtension AS t1");
         }
 
 
         [TestMethod]
         public void OrderBy_does_not_rewrite()
         {
-            var studentExtensions = new Queryable<StudentExtension>(queryProvider);
-            var q = studentExtensions.OrderBy(x => x.HasScholarship).Select(x => new { x.StudentId, x.Name, x.IsDeleted }).OrderBy(x => x.IsDeleted);
-
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.IsDeleted as IsDeleted
-	from	StudentExtension as a_1
-	order by a_1.HasScholarship asc, IsDeleted asc
-";
-
-            Test("OrderBy does not rewrite", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentExtensions = db.CreateQuery<StudentExtension>();
+                var q = studentExtensions.OrderBy(x => x.HasScholarship).Select(x => new { x.StudentId, x.Name, x.IsDeleted }).OrderBy(x => x.IsDeleted);
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.IsDeleted AS IsDeleted
+FROM StudentExtension AS t1
+ORDER BY t1.HasScholarship ASC, IsDeleted ASC");
         }
 
 
         [TestMethod]
         public void GroupBy_does_not_rewrite()
         {
-            var studentExtensions = new Queryable<StudentExtension>(queryProvider);
-            var q = studentExtensions.GroupBy(x => x.IsDeleted);
-
-            string expectedResult = @"
-select	a_1.IsDeleted as Col1
-	from	StudentExtension as a_1
-	group by a_1.IsDeleted
-";
-
-            Test("GroupBy does not rewrite", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentExtensions = db.CreateQuery<StudentExtension>();
+                var q = studentExtensions.GroupBy(x => x.IsDeleted);
+                return q;
+            },
+                @"
+SELECT t1.IsDeleted AS Col1
+FROM StudentExtension AS t1
+GROUP BY t1.IsDeleted");
         }
 
         // `Any()` alone becomes a bare `exists(...)` predicate, but comparing it with a bool
@@ -143,64 +154,88 @@ select	a_1.IsDeleted as Col1
         [TestMethod]
         public void Sub_query_Any_compared_with_bool_variable()
         {
-            var flag = true;
-            var students = new Queryable<Student>(queryProvider);
-            var studentGrades = new Queryable<StudentGrade>(queryProvider);
-            var q = students.Where(x => studentGrades.Where(y => y.StudentId == x.StudentId).Any() == flag);
-
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-	from	Student as a_1
-	where	(case when exists(
-			select	1 as Col1
-			from	StudentGrade as a_2
-			where	(a_2.StudentId = a_1.StudentId)
-		) then 1 else 0 end = 1)
-";
-
-            Test("Sub query Any compared with bool variable", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var flag = true;
+                var students = db.CreateQuery<Student>();
+                var studentGrades = db.CreateQuery<StudentGrade>();
+                var q = students.Where(x => studentGrades.Where(y => y.StudentId == x.StudentId).Any() == flag);
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (CASE WHEN EXISTS(
+SELECT @p0 AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = t1.StudentId)
+) THEN 1 ELSE 0 END = @p1)",
+                sqlServer: @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (CASE WHEN EXISTS(
+SELECT @p0 AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = t1.StudentId)
+) THEN cast(1 as bit) ELSE cast(0 as bit) END = @p1)");
         }
 
         [TestMethod]
         public void Sub_query_Any_with_predicate_compared_with_false_bool_variable()
         {
-            var flag = false;
-            var students = new Queryable<Student>(queryProvider);
-            var studentGrades = new Queryable<StudentGrade>(queryProvider);
-            var q = students.Where(x => studentGrades.Any(y => y.StudentId == x.StudentId) == flag);
-
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-	from	Student as a_1
-	where	(case when exists(
-			select	1 as Col1
-			from	StudentGrade as a_2
-			where	(a_2.StudentId = a_1.StudentId)
-		) then 1 else 0 end = 0)
-";
-
-            Test("Sub query Any with predicate compared with false bool variable", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var flag = false;
+                var students = db.CreateQuery<Student>();
+                var studentGrades = db.CreateQuery<StudentGrade>();
+                var q = students.Where(x => studentGrades.Any(y => y.StudentId == x.StudentId) == flag);
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (CASE WHEN EXISTS(
+SELECT @p0 AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = t1.StudentId)
+) THEN 1 ELSE 0 END = @p1)",
+                sqlServer: @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (CASE WHEN EXISTS(
+SELECT @p0 AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = t1.StudentId)
+) THEN cast(1 as bit) ELSE cast(0 as bit) END = @p1)");
         }
 
         [TestMethod]
         public void Sub_query_Any_not_equal_bool_variable()
         {
-            var flag = true;
-            var students = new Queryable<Student>(queryProvider);
-            var studentGrades = new Queryable<StudentGrade>(queryProvider);
-            var q = students.Where(x => studentGrades.Any(y => y.StudentId == x.StudentId) != flag);
-
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1.Age as Age, a_1.AdmissionDate as AdmissionDate, a_1.RecordCreateDate as RecordCreateDate, a_1.RecordUpdateDate as RecordUpdateDate, a_1.StudentType as StudentType, a_1.CountryID as CountryID, a_1.HasScholarship as HasScholarship
-	from	Student as a_1
-	where	(case when exists(
-			select	1 as Col1
-			from	StudentGrade as a_2
-			where	(a_2.StudentId = a_1.StudentId)
-		) then 1 else 0 end <> 1)
-";
-
-            Test("Sub query Any not equal bool variable", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var flag = true;
+                var students = db.CreateQuery<Student>();
+                var studentGrades = db.CreateQuery<StudentGrade>();
+                var q = students.Where(x => studentGrades.Any(y => y.StudentId == x.StudentId) != flag);
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (CASE WHEN EXISTS(
+SELECT @p0 AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = t1.StudentId)
+) THEN 1 ELSE 0 END <> @p1)",
+                sqlServer: @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, t1.Address AS Address, t1.Age AS Age, t1.AdmissionDate AS AdmissionDate, t1.RecordCreateDate AS RecordCreateDate, t1.RecordUpdateDate AS RecordUpdateDate, t1.StudentType AS StudentType, t1.CountryID AS CountryID, t1.HasScholarship AS HasScholarship
+FROM Student AS t1
+WHERE (CASE WHEN EXISTS(
+SELECT @p0 AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = t1.StudentId)
+) THEN cast(1 as bit) ELSE cast(0 as bit) END <> @p1)");
         }
 
         // In a projection the comparison itself is also a value, so there are two nested
@@ -209,38 +244,46 @@ select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.Address as Address, a_1
         [TestMethod]
         public void Sub_query_Any_compared_with_bool_variable_in_projection()
         {
-            var flag = true;
-            var students = new Queryable<Student>(queryProvider);
-            var studentGrades = new Queryable<StudentGrade>(queryProvider);
-            var q = students.Select(x => new
+            SqlAssert.Query(db =>
             {
+                var flag = true;
+                var students = db.CreateQuery<Student>();
+                var studentGrades = db.CreateQuery<StudentGrade>();
+                var q = students.Select(x => new
+                {
                 x.StudentId,
                 HasGrades = studentGrades.Any(y => y.StudentId == x.StudentId) == flag
-            });
-
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, case when (case when exists(
-			select	1 as Col1
-			from	StudentGrade as a_2
-			where	(a_2.StudentId = a_1.StudentId)
-		) then 1 else 0 end = 1) then 1 else 0 end as HasGrades
-	from	Student as a_1
-";
-
-            Test("Sub query Any compared with bool variable in projection", q.Expression, expectedResult);
+                });
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, CASE WHEN (CASE WHEN EXISTS(
+SELECT @p0 AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = t1.StudentId)
+) THEN 1 ELSE 0 END = @p1) THEN 1 ELSE 0 END AS HasGrades
+FROM Student AS t1",
+                sqlServer: @"
+SELECT t1.StudentId AS StudentId, CASE WHEN (CASE WHEN EXISTS(
+SELECT @p0 AS Col1
+FROM StudentGrade AS t2
+WHERE (t2.StudentId = t1.StudentId)
+) THEN cast(1 as bit) ELSE cast(0 as bit) END = @p1) THEN cast(1 as bit) ELSE cast(0 as bit) END AS HasGrades
+FROM Student AS t1");
         }
 
         [TestMethod]
         public void ConditionalExpression_test_is_rewritten()
         {
-            var studentExtensions = new Queryable<StudentExtension>(queryProvider);
-            var q = studentExtensions.Select(x => new { x.StudentId, x.Name, IsDeleted = x.IsDeleted ? "Valid" : "Invalid" });
-
-            string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, case when (a_1.IsDeleted = 1) then 'Valid' else 'Invalid' end as IsDeleted
-	from	StudentExtension as a_1
-";
-            Test("ConditionalExpression test is rewritten", q.Expression, expectedResult);
+            SqlAssert.Query(db =>
+            {
+                var studentExtensions = db.CreateQuery<StudentExtension>();
+                var q = studentExtensions.Select(x => new { x.StudentId, x.Name, IsDeleted = x.IsDeleted ? "Valid" : "Invalid" });
+                return q;
+            },
+                @"
+SELECT t1.StudentId AS StudentId, t1.Name AS Name, CASE WHEN (t1.IsDeleted = 1) THEN @p0 ELSE @p1 END AS IsDeleted
+FROM StudentExtension AS t1");
         }
     }
 }
