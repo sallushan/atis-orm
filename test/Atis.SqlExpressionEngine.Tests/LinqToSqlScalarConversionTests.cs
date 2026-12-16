@@ -1,11 +1,6 @@
 using System.Linq.Expressions;
-using Atis.Expressions;
-using Atis.SqlExpressionEngine.Abstractions;
-using Atis.SqlExpressionEngine.ExpressionConverters;
 using Atis.SqlExpressionEngine.Services;
 using Atis.SqlExpressionEngine.SqlExpressions;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Atis.SqlExpressionEngine.Tests;
 
@@ -141,39 +136,7 @@ public class LinqToSqlScalarConversionTests
     }
 
     private SqlExpression Convert(Expression expression)
-    {
-        var reflection = new ReflectionService();
-        var evaluator = new ExpressionEvaluator();
-        var services = new ConverterServices(new Dictionary<Type, object>
-        {
-            [typeof(IReflectionService)] = reflection,
-            [typeof(IExpressionEvaluator)] = evaluator,
-            [typeof(ISqlExpressionFactory)] = new SqlExpressionFactory(),
-            [typeof(ISqlDataTypeFactory)] = new SqlDataTypeFactory(),
-            [typeof(ILambdaParameterToDataSourceMapper)] = new LambdaParameterToDataSourceMapper(),
-            [typeof(ILogger)] = NullLogger.Instance,
-            [typeof(IModel)] = new ScalarTestModel()
-        });
-        var factories = new LinqToSqlConverterFactoryProvider(reflection, evaluator, identityProvider, []);
-        var treeConverter = new LinqToSqlExpressionTreeConverter(services, factories);
-        return new LinqToSqlConverter(treeConverter, postProcessorProvider: null).Convert(expression);
-    }
+        => LinqToSqlTestConverter.Convert(expression, identityProvider: identityProvider);
 
     private sealed record Filter(int? Minimum);
-
-    private sealed class ConverterServices(IReadOnlyDictionary<Type, object> services)
-        : IExpressionConverterDependencyProvider
-    {
-        public object GetDependencyRequired(Type type) => services[type];
-
-        public T GetDependencyRequired<T>() => (T)GetDependencyRequired(typeof(T));
-    }
-
-    private sealed class ScalarTestModel : IModel
-    {
-        public bool CanBeEntity(Type type) => false;
-
-        public EntityMetadata GetRequiredEntity(Type type)
-            => throw new InvalidOperationException($"Scalar conversion unexpectedly requested an entity mapping for {type}.");
-    }
 }

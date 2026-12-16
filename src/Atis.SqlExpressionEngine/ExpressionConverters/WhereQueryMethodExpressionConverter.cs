@@ -32,6 +32,8 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                         (
                             methodCallExpression.Method.Name == nameof(QueryExtensions.Having)
                                 ||
+                            methodCallExpression.Method.Name == nameof(QueryExtensions.HavingOr)
+                                ||
                             methodCallExpression.Method.Name == nameof(QueryExtensions.WhereOr)
                         )
                     &&
