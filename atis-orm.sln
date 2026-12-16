@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.9.34607.119
+# Visual Studio Version 18
+VisualStudioVersion = 18.13.12511.8
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{EFD08378-6DBC-46F0-9E26-A85582815544}"
 EndProject
@@ -16,6 +16,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Atis.Orm.SqlServer", "src\Atis.Orm.SqlServer\Atis.Orm.SqlServer.csproj", "{73B1ADEE-B67B-423A-8E8A-CF0F4ABFDDC5}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Atis.Orm.Benchmarks", "src\Atis.Orm.Benchmarks\Atis.Orm.Benchmarks.csproj", "{0F7A60D0-1AED-41C4-9D7D-C31DFC79A220}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "test", "test", "{08A2A225-EBB5-49AD-86E9-418A5A8E851A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Atis.Expressions.Tests", "test\Atis.Expressions.Tests\Atis.Expressions.Tests.csproj", "{24F28389-6839-7875-C3A8-B91DA31C2CBD}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -99,6 +103,18 @@ Global
 		{0F7A60D0-1AED-41C4-9D7D-C31DFC79A220}.Release|x64.Build.0 = Release|Any CPU
 		{0F7A60D0-1AED-41C4-9D7D-C31DFC79A220}.Release|x86.ActiveCfg = Release|Any CPU
 		{0F7A60D0-1AED-41C4-9D7D-C31DFC79A220}.Release|x86.Build.0 = Release|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Debug|x64.Build.0 = Debug|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Debug|x86.Build.0 = Debug|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|x64.ActiveCfg = Release|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|x64.Build.0 = Release|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|x86.ActiveCfg = Release|Any CPU
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -110,6 +126,7 @@ Global
 		{5DA0D38E-F4B2-44CA-9D7A-6314E416815C} = {EFD08378-6DBC-46F0-9E26-A85582815544}
 		{73B1ADEE-B67B-423A-8E8A-CF0F4ABFDDC5} = {EFD08378-6DBC-46F0-9E26-A85582815544}
 		{0F7A60D0-1AED-41C4-9D7D-C31DFC79A220} = {EFD08378-6DBC-46F0-9E26-A85582815544}
+		{24F28389-6839-7875-C3A8-B91DA31C2CBD} = {08A2A225-EBB5-49AD-86E9-418A5A8E851A}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {420A767B-CC45-416A-B480-36F1A9569BBE}
