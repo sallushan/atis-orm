@@ -93,19 +93,21 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             // so we'll skip the 1st argument
             var methodArguments = convertedChildren.Skip(1).ToArray();
 
-            // Count(predicate) must count only the rows that match. A condition used as a value would
+            var isCount = this.Expression.Method.Name == nameof(Queryable.Count)
+                || this.Expression.Method.Name == nameof(Queryable.LongCount);
+
+            // Count(predicate) and LongCount(predicate) must count only matching rows. A condition used as a value would
             // become CASE WHEN c THEN 1 ELSE 0 END, and COUNT counts every non-NULL value (0 included),
             // so it would count all rows. Count(CASE WHEN c THEN 1 END) has no ELSE, so a row that does
             // not match gives NULL and COUNT skips it.
-            if (this.Expression.Method.Name == nameof(Queryable.Count) && methodArguments.Length == 1)
+            if (isCount && methodArguments.Length == 1)
             {
                 methodArguments[0] = this.SqlFactory.CreateCondition(methodArguments[0], this.SqlFactory.CreateLiteral(1), ifFalse: null);
             }
 
             // q.Select(y => y.Age).Sum() has no selector: the value is the single column of the source query.
             // Without this the function was written with no argument at all (Sum()).
-            if (methodArguments.Length == 0 && applyProjection &&
-                this.Expression.Method.Name != nameof(Queryable.Count) && this.Expression.Method.Name != nameof(Queryable.LongCount))
+            if (methodArguments.Length == 0 && applyProjection && !isCount)
             {
                 var shape = this.sourceQuery.GetQueryShapeForFieldMapping();
                 if (shape is SqlQueryShapeExpression queryShape)

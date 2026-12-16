@@ -11,7 +11,8 @@ public class LinqToSqlQueryConversionTests
         new SqlTable("employees"),
         [
             new TableColumn("employee_id", nameof(Employee.Id)),
-            new TableColumn("department_code", nameof(Employee.Department))
+            new TableColumn("department_code", nameof(Employee.Department)),
+            new TableColumn("employee_name", nameof(Employee.Name))
         ],
         new Dictionary<string, NavigationInfo>(),
         new Dictionary<string, LambdaExpression>());
@@ -109,8 +110,139 @@ public class LinqToSqlQueryConversionTests
             });
     }
 
+    [Fact]
+    public void Convert_GroupByCompositeKey_ProjectsBothKeyMembersFromTheGroupedSource()
+    {
+        var query = Employees()
+            .GroupBy(employee => new { Team = employee.Department, employee.Name })
+            .Select(group => group.Key);
+
+        var result = Convert(query);
+        var alias = result.FromSource.Alias;
+
+        Assert.Collection(result.GroupByClause,
+            key => AssertColumn(key, alias, "department_code"),
+            key => AssertColumn(key, alias, "employee_name"));
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("Team", column.Alias);
+                AssertColumn(column.ColumnExpression, alias, "department_code");
+            },
+            column =>
+            {
+                Assert.Equal(nameof(Employee.Name), column.Alias);
+                AssertColumn(column.ColumnExpression, alias, "employee_name");
+            });
+    }
+
+    [Fact]
+    public void Convert_GroupedNumericAggregates_PreservesAggregateKindsAndSelectorOperands()
+    {
+        var query = Employees().GroupBy(employee => employee.Department).Select(group => new
+        {
+            Team = group.Key,
+            Total = group.Sum(employee => employee.Id),
+            Lowest = group.Min(employee => employee.Id),
+            Highest = group.Max(employee => employee.Id),
+            Mean = group.Average(employee => employee.Id),
+            Size = group.LongCount()
+        });
+
+        var result = Convert(query);
+        var alias = result.FromSource.Alias;
+
+        AssertColumn(Assert.Single(result.GroupByClause), alias, "department_code");
+        AssertColumn(Projected(result, "Team"), alias, "department_code");
+        AssertColumn(Assert.Single(Aggregate(result, "Total", SqlAggregateFunction.Sum).Arguments), alias, "employee_id");
+        AssertColumn(Assert.Single(Aggregate(result, "Lowest", SqlAggregateFunction.Min).Arguments), alias, "employee_id");
+        AssertColumn(Assert.Single(Aggregate(result, "Highest", SqlAggregateFunction.Max).Arguments), alias, "employee_id");
+        var cast = Assert.IsType<SqlCastExpression>(Assert.Single(Aggregate(result, "Mean", SqlAggregateFunction.Avg).Arguments));
+        Assert.Equal(typeof(double), cast.SqlDataType.ClrType);
+        AssertColumn(cast.Expression, alias, "employee_id");
+        Assert.Empty(Aggregate(result, "Size", SqlAggregateFunction.CountBig).Arguments);
+    }
+
+    [Theory]
+    [InlineData(false, SqlAggregateFunction.Count)]
+    [InlineData(true, SqlAggregateFunction.CountBig)]
+    public void Convert_GroupedCountWithPredicate_UsesNullForNonMatchingRows(
+        bool useLongCount, SqlAggregateFunction function)
+    {
+        var grouped = Employees().GroupBy(employee => employee.Department);
+        var result = useLongCount
+            ? Convert(grouped.Select(group => group.LongCount(employee => employee.Id > 10)))
+            : Convert(grouped.Select(group => group.Count(employee => employee.Id > 10)));
+
+        var aggregate = Assert.IsType<SqlAggregateFunctionExpression>(
+            Assert.Single(result.SelectColumnCollection.SelectColumns).ColumnExpression);
+        Assert.Equal(function, aggregate.Function);
+        var conditional = Assert.IsType<SqlConditionalExpression>(Assert.Single(aggregate.Arguments));
+        var predicate = Assert.IsType<SqlBinaryExpression>(conditional.Test);
+        Assert.Equal(SqlExpressionType.GreaterThan, predicate.NodeType);
+        AssertColumn(predicate.Left, result.FromSource.Alias, "employee_id");
+        Assert.Equal(10, Assert.IsType<SqlLiteralExpression>(predicate.Right).LiteralValue);
+        Assert.Equal(1, Assert.IsType<SqlLiteralExpression>(conditional.IfTrue).LiteralValue);
+        Assert.Null(conditional.IfFalse);
+    }
+
+    [Fact]
+    public void Convert_GroupedOrderedStringJoin_StoresSeparatorAndOrderingOnAggregate()
+    {
+        var query = Employees().GroupBy(employee => employee.Department).Select(group =>
+            string.Join("|", group.OrderByDescending(employee => employee.Id)
+                .ThenBy(employee => employee.Name).Select(employee => employee.Name)));
+
+        var result = Convert(query);
+        var alias = result.FromSource.Alias;
+        var aggregate = Assert.IsType<SqlStringFunctionExpression>(
+            Assert.Single(result.SelectColumnCollection.SelectColumns).ColumnExpression);
+
+        Assert.Null(result.OrderByClause);
+        Assert.Equal(SqlStringFunction.JoinAggregate, aggregate.StringFunction);
+        AssertColumn(aggregate.StringExpression, alias, "employee_name");
+        Assert.Collection(aggregate.Arguments,
+            separator => Assert.Equal("|", Assert.IsType<SqlLiteralExpression>(separator).LiteralValue),
+            ordering => Assert.Collection(Assert.IsType<SqlOrderByClauseExpression>(ordering).OrderByColumns,
+                first =>
+                {
+                    Assert.Equal(SortDirection.Descending, first.Direction);
+                    AssertColumn(first.ColumnExpression, alias, "employee_id");
+                },
+                second =>
+                {
+                    Assert.Equal(SortDirection.Ascending, second.Direction);
+                    AssertColumn(second.ColumnExpression, alias, "employee_name");
+                }));
+    }
+
+    [Fact]
+    public void Convert_GroupedStringConcat_UsesTheSelectedColumn()
+    {
+        var query = Employees().GroupBy(employee => employee.Department)
+            .Select(group => string.Concat(group.Select(employee => employee.Name)));
+
+        var result = Convert(query);
+        var aggregate = Assert.IsType<SqlStringFunctionExpression>(
+            Assert.Single(result.SelectColumnCollection.SelectColumns).ColumnExpression);
+
+        Assert.Equal(SqlStringFunction.ConcatAggregate, aggregate.StringFunction);
+        AssertColumn(aggregate.StringExpression, result.FromSource.Alias, "employee_name");
+    }
+
     private static SqlDerivedTableExpression Convert(IQueryable query)
         => Assert.IsType<SqlDerivedTableExpression>(LinqToSqlTestConverter.Convert(query.Expression, EmployeeMapping));
+
+    private static SqlExpression Projected(SqlDerivedTableExpression query, string alias)
+        => Assert.Single(query.SelectColumnCollection.SelectColumns, column => column.Alias == alias).ColumnExpression;
+
+    private static SqlAggregateFunctionExpression Aggregate(
+        SqlDerivedTableExpression query, string alias, SqlAggregateFunction function)
+    {
+        var aggregate = Assert.IsType<SqlAggregateFunctionExpression>(Projected(query, alias));
+        Assert.Equal(function, aggregate.Function);
+        return aggregate;
+    }
 
     private static void AssertColumn(SqlExpression expression, Guid sourceAlias, string columnName)
     {
@@ -129,5 +261,5 @@ public class LinqToSqlQueryConversionTests
         Assert.Equal(bound, Assert.IsType<SqlLiteralExpression>(predicate.Right).LiteralValue);
     }
 
-    private sealed record Employee(int Id, string Department);
+    private sealed record Employee(int Id, string Department, string Name);
 }
