@@ -40,6 +40,52 @@ public class LinqToSqlScalarConversionTests
     }
 
     [Theory]
+    [InlineData(42)]
+    [InlineData(null)]
+    public void Convert_NamedParameter_PreservesValueIdentityAndDeclaredType(int? value)
+    {
+        var source = SqlParam.Create<int?>("tenantId", value);
+
+        var parameter = Assert.IsType<SqlParameterExpression>(Convert(source));
+
+        Assert.Equal((object?)value, parameter.Value);
+        Assert.Equal(source.Identity, parameter.Identity);
+        Assert.Equal(typeof(int?), parameter.ValueType);
+        Assert.Null(parameter.ContextKey);
+    }
+
+    [Fact]
+    public void Convert_ContextualParameter_PreservesKeyIdentityAndDeclaredTypeWithoutBindingValue()
+    {
+        var source = SqlContext.Create<int>("tenantId");
+
+        var parameter = Assert.IsType<SqlParameterExpression>(Convert(source));
+
+        Assert.Equal("tenantId", parameter.ContextKey);
+        Assert.Equal(source.Identity, parameter.Identity);
+        Assert.Equal(typeof(int), parameter.ValueType);
+        Assert.Null(parameter.Value);
+    }
+
+    [Fact]
+    public void Convert_NamedAndContextualParametersWithSameKey_PreservesSeparateBindings()
+    {
+        var named = SqlParam.Create<int?>("tenantId", 42);
+        var contextual = SqlContext.Create<int?>("tenantId");
+
+        var comparison = Assert.IsType<SqlBinaryExpression>(Convert(Expression.Equal(named, contextual)));
+
+        var namedParameter = Assert.IsType<SqlParameterExpression>(comparison.Left);
+        var contextualParameter = Assert.IsType<SqlParameterExpression>(comparison.Right);
+        Assert.NotEqual(namedParameter.Identity, contextualParameter.Identity);
+        Assert.Equal(42, namedParameter.Value);
+        Assert.Null(namedParameter.ContextKey);
+        Assert.Null(contextualParameter.Value);
+        Assert.Equal("tenantId", contextualParameter.ContextKey);
+        Assert.Equal(typeof(int?), contextualParameter.ValueType);
+    }
+
+    [Theory]
     [InlineData(ExpressionType.Subtract, SqlExpressionType.Subtract)]
     [InlineData(ExpressionType.Modulo, SqlExpressionType.Modulus)]
     [InlineData(ExpressionType.GreaterThan, SqlExpressionType.GreaterThan)]
