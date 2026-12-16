@@ -21,6 +21,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "test", "test", "{08A2A225-E
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Atis.Expressions.Tests", "test\Atis.Expressions.Tests\Atis.Expressions.Tests.csproj", "{24F28389-6839-7875-C3A8-B91DA31C2CBD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Atis.SqlExpressionEngine.Tests", "test\Atis.SqlExpressionEngine.Tests\Atis.SqlExpressionEngine.Tests.csproj", "{1DF17353-5245-46DD-9574-F69153B8CCD6}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -115,6 +117,18 @@ Global
 		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|x64.Build.0 = Release|Any CPU
 		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|x86.ActiveCfg = Release|Any CPU
 		{24F28389-6839-7875-C3A8-B91DA31C2CBD}.Release|x86.Build.0 = Release|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Debug|x64.Build.0 = Debug|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Debug|x86.Build.0 = Debug|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Release|x64.ActiveCfg = Release|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Release|x64.Build.0 = Release|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Release|x86.ActiveCfg = Release|Any CPU
+		{1DF17353-5245-46DD-9574-F69153B8CCD6}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -127,6 +141,7 @@ Global
 		{73B1ADEE-B67B-423A-8E8A-CF0F4ABFDDC5} = {EFD08378-6DBC-46F0-9E26-A85582815544}
 		{0F7A60D0-1AED-41C4-9D7D-C31DFC79A220} = {EFD08378-6DBC-46F0-9E26-A85582815544}
 		{24F28389-6839-7875-C3A8-B91DA31C2CBD} = {08A2A225-EBB5-49AD-86E9-418A5A8E851A}
+		{1DF17353-5245-46DD-9574-F69153B8CCD6} = {08A2A225-EBB5-49AD-86E9-418A5A8E851A}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {420A767B-CC45-416A-B480-36F1A9569BBE}

@@ -19,7 +19,7 @@ namespace Atis.SqlExpressionEngine.Services
                 case MemberExpression member:
                     return member.Expression is null || CanEvaluate(member.Expression);
                 case InvocationExpression invocation:
-                    return CanEvaluate(invocation.Expression);
+                    return invocation.Arguments.Count == 0 && CanEvaluate(invocation.Expression);
                 case NewExpression newExpression:
                     return newExpression.Arguments.All(CanEvaluate) && newExpression.Constructor != null;
                 case NewArrayExpression newArray:
@@ -55,6 +55,8 @@ namespace Atis.SqlExpressionEngine.Services
                     throw new NotSupportedException($"Unsupported member type: {member.Member.GetType()}");
 
                 case InvocationExpression invocation:
+                    if (invocation.Arguments.Count != 0)
+                        throw new NotSupportedException("Only parameterless invocations can be evaluated.");
                     object func = Evaluate(invocation.Expression);
                     return func is Delegate del ? del.DynamicInvoke() : null;  // Handles Func<> properties
                 case NewExpression newExpression:
@@ -62,6 +64,14 @@ namespace Atis.SqlExpressionEngine.Services
                     return newExpression.Constructor?.Invoke(constructorArgs);  // Creates new instance
                 case NewArrayExpression newArray:
                     Type elementType = newArray.Type.GetElementType();
+                    if (newArray.NodeType == ExpressionType.NewArrayBounds)
+                    {
+                        var lengths = newArray.Expressions.Select(bound => Convert.ToInt32(Evaluate(bound))).ToArray();
+                        if (lengths.Any(length => length < 0))
+                            throw new OverflowException("Array lengths cannot be negative.");
+                        return Array.CreateInstance(elementType, lengths);
+                    }
+
                     Array array = Array.CreateInstance(elementType, newArray.Expressions.Count);
                     for (int i = 0; i < newArray.Expressions.Count; i++)
                         array.SetValue(Evaluate(newArray.Expressions[i]), i);
