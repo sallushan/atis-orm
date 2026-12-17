@@ -230,6 +230,69 @@ public class LinqToSqlQueryConversionTests
         AssertColumn(aggregate.StringExpression, result.FromSource.Alias, "employee_name");
     }
 
+    [Theory]
+    [InlineData(false, SortDirection.Ascending, SortDirection.Descending)]
+    [InlineData(true, SortDirection.Descending, SortDirection.Ascending)]
+    public void Convert_OrderByThenBy_PreservesKeyOrderAndDirections(
+        bool descendingFirst, SortDirection firstDirection, SortDirection secondDirection)
+    {
+        var employees = Employees();
+        var query = descendingFirst
+            ? employees.OrderByDescending(employee => employee.Department).ThenBy(employee => employee.Id)
+            : employees.OrderBy(employee => employee.Department).ThenByDescending(employee => employee.Id);
+
+        var result = Convert(query);
+
+        Assert.Collection(result.OrderByClause.OrderByColumns,
+            first =>
+            {
+                Assert.Equal(firstDirection, first.Direction);
+                AssertColumn(first.ColumnExpression, result.FromSource.Alias, "department_code");
+            },
+            second =>
+            {
+                Assert.Equal(secondDirection, second.Direction);
+                AssertColumn(second.ColumnExpression, result.FromSource.Alias, "employee_id");
+            });
+    }
+
+    [Fact]
+    public void Convert_SkipWithoutTake_RecordsOnlyRowOffset()
+    {
+        var result = Convert(Employees().OrderBy(employee => employee.Id).Skip(5));
+
+        Assert.Equal(5, result.RowOffset);
+        Assert.Null(result.RowsPerPage);
+        Assert.Null(result.Top);
+        AssertColumn(Assert.Single(result.OrderByClause.OrderByColumns).ColumnExpression,
+            result.FromSource.Alias, "employee_id");
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(0)]
+    public void Convert_TakeWithoutSkip_RecordsRequestedTop(int count)
+    {
+        var result = Convert(Employees().Take(count));
+
+        Assert.Equal(count, result.Top);
+        Assert.Null(result.RowOffset);
+        Assert.Null(result.RowsPerPage);
+    }
+
+    [Fact]
+    public void Convert_SkipThenTake_RecordsOffsetAndPageSize()
+    {
+        var result = Convert(Employees().OrderBy(employee => employee.Id).Skip(5).Take(3));
+
+        Assert.Equal(5, result.RowOffset);
+        Assert.Equal(3, result.RowsPerPage);
+        Assert.Null(result.Top);
+        var order = Assert.Single(result.OrderByClause.OrderByColumns);
+        Assert.Equal(SortDirection.Ascending, order.Direction);
+        AssertColumn(order.ColumnExpression, result.FromSource.Alias, "employee_id");
+    }
+
     private static SqlDerivedTableExpression Convert(IQueryable query)
         => Assert.IsType<SqlDerivedTableExpression>(LinqToSqlTestConverter.Convert(query.Expression, EmployeeMapping));
 
