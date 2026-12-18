@@ -241,6 +241,102 @@ public class LinqToSqlQueryConversionTests
     }
 
     [Fact]
+    public void Convert_SelectManyWithIndependentSource_AddsCrossJoinAndSelectsInnerModel()
+    {
+        var query = Employees().SelectMany(IndependentEmployeesSelector());
+
+        var result = Convert(query);
+        var join = Assert.Single(result.Joins);
+
+        AssertTable(result.FromSource.QuerySource, "employees");
+        AssertTable(join.QuerySource, "employees");
+        Assert.Equal(SqlJoinType.Cross, join.JoinType);
+        Assert.Null(join.JoinCondition);
+        Assert.False(join.IsNavigationJoin);
+        Assert.Null(join.JoinName);
+
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal(nameof(Employee.Id), column.Alias);
+                AssertColumn(column.ColumnExpression, join.Alias, "employee_id");
+            },
+            column =>
+            {
+                Assert.Equal(nameof(Employee.Department), column.Alias);
+                AssertColumn(column.ColumnExpression, join.Alias, "department_code");
+            },
+            column =>
+            {
+                Assert.Equal(nameof(Employee.Name), column.Alias);
+                AssertColumn(column.ColumnExpression, join.Alias, "employee_name");
+            });
+
+        var model = Assert.IsType<SqlDataSourceQueryShapeExpression>(result.QueryShape);
+        Assert.Equal(join.Alias, model.DataSourceAlias);
+        Assert.Collection(Assert.IsType<SqlMemberInitExpression>(model.ShapeExpression).Bindings,
+            binding =>
+            {
+                Assert.Equal(nameof(Employee.Id), binding.MemberName);
+                AssertColumn(binding.SqlExpression, join.Alias, "employee_id");
+            },
+            binding =>
+            {
+                Assert.Equal(nameof(Employee.Department), binding.MemberName);
+                AssertColumn(binding.SqlExpression, join.Alias, "department_code");
+            },
+            binding =>
+            {
+                Assert.Equal(nameof(Employee.Name), binding.MemberName);
+                AssertColumn(binding.SqlExpression, join.Alias, "employee_name");
+            });
+    }
+
+    [Fact]
+    public void Convert_SelectManyWithResultSelector_ProjectsBothCrossJoinedSources()
+    {
+        var query = Employees().SelectMany(
+            IndependentEmployeesSelector(),
+            (employee, colleague) => new
+            {
+                EmployeeNumber = employee.Id,
+                ColleagueName = colleague.Name
+            });
+
+        var result = Convert(query);
+        var join = Assert.Single(result.Joins);
+
+        Assert.Equal(SqlJoinType.Cross, join.JoinType);
+        Assert.Null(join.JoinCondition);
+        Assert.False(join.IsNavigationJoin);
+        Assert.Null(join.JoinName);
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("EmployeeNumber", column.Alias);
+                AssertColumn(column.ColumnExpression, result.FromSource.Alias, "employee_id");
+            },
+            column =>
+            {
+                Assert.Equal("ColleagueName", column.Alias);
+                AssertColumn(column.ColumnExpression, join.Alias, "employee_name");
+            });
+
+        var model = Assert.IsType<SqlMemberInitExpression>(result.QueryShape);
+        Assert.Collection(model.Bindings,
+            binding =>
+            {
+                Assert.Equal("EmployeeNumber", binding.MemberName);
+                AssertColumn(binding.SqlExpression, result.FromSource.Alias, "employee_id");
+            },
+            binding =>
+            {
+                Assert.Equal("ColleagueName", binding.MemberName);
+                AssertColumn(binding.SqlExpression, join.Alias, "employee_name");
+            });
+    }
+
+    [Fact]
     public void Convert_GroupByCompositeKey_ProjectsBothKeyMembersFromTheGroupedSource()
     {
         var query = Employees()
@@ -425,6 +521,11 @@ public class LinqToSqlQueryConversionTests
 
     private static SqlDerivedTableExpression Convert(IQueryable query)
         => Assert.IsType<SqlDerivedTableExpression>(LinqToSqlTestConverter.Convert(query.Expression, EmployeeMapping));
+
+    private static Expression<Func<Employee, IEnumerable<Employee>>> IndependentEmployeesSelector()
+        => Expression.Lambda<Func<Employee, IEnumerable<Employee>>>(
+            Employees().Expression,
+            Expression.Parameter(typeof(Employee), "employee"));
 
     private static SqlExpression Projected(SqlDerivedTableExpression query, string alias)
         => Assert.Single(query.SelectColumnCollection.SelectColumns, column => column.Alias == alias).ColumnExpression;
