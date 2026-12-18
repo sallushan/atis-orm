@@ -182,6 +182,65 @@ public class LinqToSqlQueryConversionTests
     }
 
     [Fact]
+    public void Convert_GroupJoinWithScalarKey_ProjectsCorrelatedCountSubquery()
+    {
+        var query = Employees().GroupJoin(
+            Employees(),
+            employee => employee.Department,
+            colleague => colleague.Department,
+            (employee, colleagues) => new
+            {
+                EmployeeNumber = employee.Id,
+                ColleagueCount = colleagues.Count()
+            });
+
+        var result = Convert(query);
+
+        AssertTable(result.FromSource.QuerySource, "employees");
+        Assert.Empty(result.Joins);
+        Assert.False(result.SelectColumnCollection.IsScalar);
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("EmployeeNumber", column.Alias);
+                AssertColumn(column.ColumnExpression, result.FromSource.Alias, "employee_id");
+            },
+            column =>
+            {
+                Assert.Equal("ColleagueCount", column.Alias);
+                var subquery = Assert.IsType<SqlDerivedTableExpression>(column.ColumnExpression);
+
+                AssertTable(subquery.FromSource.QuerySource, "employees");
+                Assert.Empty(subquery.Joins);
+                var condition = Assert.Single(subquery.WhereClause.FilterConditions);
+                Assert.False(condition.UseOrOperator);
+                var predicate = Assert.IsType<SqlBinaryExpression>(condition.Predicate);
+                Assert.Equal(SqlExpressionType.Equal, predicate.NodeType);
+                AssertColumn(predicate.Left, result.FromSource.Alias, "department_code");
+                AssertColumn(predicate.Right, subquery.FromSource.Alias, "department_code");
+
+                var aggregateProjection = Assert.Single(subquery.SelectColumnCollection.SelectColumns);
+                Assert.Equal("Col1", aggregateProjection.Alias);
+                var count = Assert.IsType<SqlAggregateFunctionExpression>(aggregateProjection.ColumnExpression);
+                Assert.Equal(SqlAggregateFunction.Count, count.Function);
+                Assert.Empty(count.Arguments);
+            });
+
+        var model = Assert.IsType<SqlMemberInitExpression>(result.QueryShape);
+        Assert.Collection(model.Bindings,
+            binding =>
+            {
+                Assert.Equal("EmployeeNumber", binding.MemberName);
+                AssertColumn(binding.SqlExpression, result.FromSource.Alias, "employee_id");
+            },
+            binding =>
+            {
+                Assert.Equal("ColleagueCount", binding.MemberName);
+                Assert.IsType<SqlDerivedTableExpression>(binding.SqlExpression);
+            });
+    }
+
+    [Fact]
     public void Convert_GroupByCompositeKey_ProjectsBothKeyMembersFromTheGroupedSource()
     {
         var query = Employees()
