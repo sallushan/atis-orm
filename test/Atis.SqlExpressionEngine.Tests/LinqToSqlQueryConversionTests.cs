@@ -111,6 +111,77 @@ public class LinqToSqlQueryConversionTests
     }
 
     [Fact]
+    public void Convert_JoinWithEqualityKey_AddsInnerJoinAndProjectsBothSources()
+    {
+        var query = Employees().Join(
+            Employees(),
+            employee => employee.Department,
+            colleague => colleague.Department,
+            (employee, colleague) => new { EmployeeNumber = employee.Id, ColleagueName = colleague.Name });
+
+        var result = Convert(query);
+        var join = Assert.Single(result.Joins);
+
+        AssertTable(result.FromSource.QuerySource, "employees");
+        AssertTable(join.QuerySource, "employees");
+        Assert.Equal(SqlJoinType.Inner, join.JoinType);
+        Assert.False(join.IsNavigationJoin);
+        Assert.Null(join.JoinName);
+
+        var predicate = Assert.IsType<SqlBinaryExpression>(join.JoinCondition);
+        Assert.Equal(SqlExpressionType.Equal, predicate.NodeType);
+        AssertColumn(predicate.Left, result.FromSource.Alias, "department_code");
+        AssertColumn(predicate.Right, join.Alias, "department_code");
+
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("EmployeeNumber", column.Alias);
+                AssertColumn(column.ColumnExpression, result.FromSource.Alias, "employee_id");
+            },
+            column =>
+            {
+                Assert.Equal("ColleagueName", column.Alias);
+                AssertColumn(column.ColumnExpression, join.Alias, "employee_name");
+            });
+    }
+
+    [Fact]
+    public void Convert_JoinWithCompositeKey_CombinesKeyEqualitiesInSelectorOrder()
+    {
+        var query = Employees().Join(
+            Employees(),
+            employee => new { employee.Department, employee.Id },
+            colleague => new { colleague.Department, colleague.Id },
+            (employee, colleague) => new { EmployeeName = employee.Name, ColleagueNumber = colleague.Id });
+
+        var result = Convert(query);
+        var join = Assert.Single(result.Joins);
+
+        Assert.Equal(SqlJoinType.Inner, join.JoinType);
+        var predicate = Assert.IsType<SqlBinaryExpression>(join.JoinCondition);
+        Assert.Equal(SqlExpressionType.AndAlso, predicate.NodeType);
+        AssertJoinEquality(predicate.Left,
+            result.FromSource.Alias, "department_code",
+            join.Alias, "department_code");
+        AssertJoinEquality(predicate.Right,
+            result.FromSource.Alias, "employee_id",
+            join.Alias, "employee_id");
+
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("EmployeeName", column.Alias);
+                AssertColumn(column.ColumnExpression, result.FromSource.Alias, "employee_name");
+            },
+            column =>
+            {
+                Assert.Equal("ColleagueNumber", column.Alias);
+                AssertColumn(column.ColumnExpression, join.Alias, "employee_id");
+            });
+    }
+
+    [Fact]
     public void Convert_GroupByCompositeKey_ProjectsBothKeyMembersFromTheGroupedSource()
     {
         var query = Employees()
@@ -313,6 +384,20 @@ public class LinqToSqlQueryConversionTests
         Assert.Equal(sourceAlias, column.DataSourceAlias);
         Assert.Equal(columnName, column.ColumnName);
     }
+
+    private static void AssertJoinEquality(
+        SqlExpression expression,
+        Guid leftAlias, string leftColumn,
+        Guid rightAlias, string rightColumn)
+    {
+        var equality = Assert.IsType<SqlBinaryExpression>(expression);
+        Assert.Equal(SqlExpressionType.Equal, equality.NodeType);
+        AssertColumn(equality.Left, leftAlias, leftColumn);
+        AssertColumn(equality.Right, rightAlias, rightColumn);
+    }
+
+    private static void AssertTable(SqlExpression expression, string tableName)
+        => Assert.Equal(tableName, Assert.IsType<SqlTableExpression>(expression).SqlTable.TableName);
 
     private static void AssertCountCondition(
         FilterCondition condition, bool useOr, SqlExpressionType comparison, int bound)
