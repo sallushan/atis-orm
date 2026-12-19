@@ -416,7 +416,7 @@ namespace Atis.SqlExpressionEngine.Visitors
                 var newBinding = Visit(binding.SqlExpression);
                 if (newBinding != binding.SqlExpression)
                 {
-                    newList.Add(new SqlMemberAssignment(binding.MemberName, newBinding));
+                    newList.Add(new SqlMemberAssignment(binding.MemberName, newBinding, binding.Projectable));
                 }
                 else
                 {
