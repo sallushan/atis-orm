@@ -194,6 +194,55 @@ public class LinqToSqlScalarConversionTests
     }
 
     [Fact]
+    public void Convert_DateTimeYear_PreservesDatePartAndSourceOperandBinding()
+    {
+        var date = new DateTime(2024, 1, 1, 10, 5, 30);
+        Expression<Func<int>> expression = () => date.Year;
+        var sourceOperand = Assert.IsAssignableFrom<MemberExpression>(expression.Body).Expression!;
+
+        var datePart = Assert.IsType<SqlDatePartExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.DatePart, datePart.NodeType);
+        Assert.Equal(SqlDatePart.Year, datePart.DatePart);
+        AssertDateTimeSourceBinding(datePart.DateExpression, date, sourceOperand);
+    }
+
+    [Fact]
+    public void Convert_DateTimeDayOfWeek_PreservesWeekDayPartAndSourceOperandBinding()
+    {
+        var date = new DateTime(2024, 1, 1, 10, 5, 30);
+        Expression<Func<DayOfWeek>> expression = () => date.DayOfWeek;
+        var sourceOperand = Assert.IsAssignableFrom<MemberExpression>(expression.Body).Expression!;
+
+        var datePart = Assert.IsType<SqlDatePartExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.DatePart, datePart.NodeType);
+        Assert.Equal(SqlDatePart.WeekDay, datePart.DatePart);
+        AssertDateTimeSourceBinding(datePart.DateExpression, date, sourceOperand);
+    }
+
+    [Fact]
+    public void Convert_DateTimeDate_PreservesSourceOperandBindingAndDateTypeMetadata()
+    {
+        var date = new DateTime(2024, 1, 1, 10, 5, 30);
+        Expression<Func<DateTime>> expression = () => date.Date;
+        var sourceOperand = Assert.IsAssignableFrom<MemberExpression>(expression.Body).Expression!;
+
+        var cast = Assert.IsType<SqlCastExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.Cast, cast.NodeType);
+        AssertDateTimeSourceBinding(cast.Expression, date, sourceOperand);
+        Assert.Equal(typeof(DateTime), cast.SqlDataType.ClrType);
+        Assert.Equal(SqlDataTypeNames.Date, cast.SqlDataType.DbType);
+        Assert.False(cast.SqlDataType.IsNullable);
+        Assert.Null(cast.SqlDataType.Length);
+        Assert.Null(cast.SqlDataType.Precision);
+        Assert.Null(cast.SqlDataType.Scale);
+        Assert.False(cast.SqlDataType.IsUnicode);
+        Assert.False(cast.SqlDataType.UseMaxLength);
+    }
+
+    [Fact]
     public void Convert_ArrayInitializer_PreservesLiteralAndCapturedElementsInOrder()
     {
         var captured = 12;
@@ -218,6 +267,15 @@ public class LinqToSqlScalarConversionTests
 
     private SqlExpression Convert(Expression expression)
         => LinqToSqlTestConverter.Convert(expression, identityProvider: identityProvider);
+
+    private void AssertDateTimeSourceBinding(
+        SqlExpression sqlExpression, DateTime value, Expression sourceOperand)
+    {
+        var parameter = Assert.IsType<SqlParameterExpression>(sqlExpression);
+        Assert.Equal(value, parameter.Value);
+        Assert.Equal(identityProvider.GetIdentity(sourceOperand), parameter.Identity);
+        Assert.Equal(typeof(DateTime), parameter.ValueType);
+    }
 
     private sealed record Filter(int? Minimum);
 }
