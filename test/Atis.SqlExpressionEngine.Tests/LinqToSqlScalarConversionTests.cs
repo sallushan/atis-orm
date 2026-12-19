@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Atis.SqlExpressionEngine.ExpressionExtensions;
 using Atis.SqlExpressionEngine.Services;
 using Atis.SqlExpressionEngine.SqlExpressions;
 
@@ -221,6 +222,28 @@ public class LinqToSqlScalarConversionTests
         AssertDateTimeSourceBinding(datePart.DateExpression, date, sourceOperand);
     }
 
+    [Theory]
+    [InlineData(nameof(DateTime.Month), SqlDatePart.Month)]
+    [InlineData(nameof(DateTime.Day), SqlDatePart.Day)]
+    [InlineData(nameof(DateTime.Hour), SqlDatePart.Hour)]
+    [InlineData(nameof(DateTime.Minute), SqlDatePart.Minute)]
+    [InlineData(nameof(DateTime.Second), SqlDatePart.Second)]
+    [InlineData(nameof(DateTime.Millisecond), SqlDatePart.Millisecond)]
+    [InlineData(nameof(DateTime.Ticks), SqlDatePart.Tick)]
+    public void Convert_DateTimeMember_PreservesDatePartAndSourceOperandBinding(
+        string memberName, SqlDatePart expectedDatePart)
+    {
+        var input = new DateTimeInput(new DateTime(2024, 1, 1, 10, 5, 30, 125));
+        var dateOperand = Expression.Property(Expression.Constant(input), nameof(DateTimeInput.Date));
+        var expression = Expression.Property(dateOperand, memberName);
+
+        var datePart = Assert.IsType<SqlDatePartExpression>(Convert(expression));
+
+        Assert.Equal(SqlExpressionType.DatePart, datePart.NodeType);
+        Assert.Equal(expectedDatePart, datePart.DatePart);
+        AssertDateTimeSourceBinding(datePart.DateExpression, input.Date, dateOperand);
+    }
+
     [Fact]
     public void Convert_DateTimeDate_PreservesSourceOperandBindingAndDateTypeMetadata()
     {
@@ -240,6 +263,23 @@ public class LinqToSqlScalarConversionTests
         Assert.Null(cast.SqlDataType.Scale);
         Assert.False(cast.SqlDataType.IsUnicode);
         Assert.False(cast.SqlDataType.UseMaxLength);
+    }
+
+    [Fact]
+    public void Convert_NullableDateTimeValueDate_PreservesNullableSourceBinding()
+    {
+        DateTime? date = new DateTime(2024, 1, 1, 10, 5, 30);
+        Expression<Func<DateTime>> expression = () => date.Value.Date;
+        var dateMember = Assert.IsAssignableFrom<MemberExpression>(expression.Body);
+        var valueMember = Assert.IsAssignableFrom<MemberExpression>(dateMember.Expression);
+        var nullableSource = valueMember.Expression!;
+
+        var cast = Assert.IsType<SqlCastExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.Cast, cast.NodeType);
+        AssertSourceBinding(cast.Expression, date.Value, nullableSource, typeof(DateTime?));
+        Assert.Equal(typeof(DateTime), cast.SqlDataType.ClrType);
+        Assert.Equal(SqlDataTypeNames.Date, cast.SqlDataType.DbType);
     }
 
     [Theory]
@@ -276,6 +316,100 @@ public class LinqToSqlScalarConversionTests
             intervalProperty.GetValue(input)!,
             intervalOperand,
             intervalOperand.Type);
+    }
+
+    [Theory]
+    [InlineData(nameof(TimeSpan.Days), SqlDatePart.Day)]
+    [InlineData(nameof(TimeSpan.Hours), SqlDatePart.Hour)]
+    [InlineData(nameof(TimeSpan.Minutes), SqlDatePart.Minute)]
+    [InlineData(nameof(TimeSpan.Seconds), SqlDatePart.Second)]
+    [InlineData(nameof(TimeSpan.Milliseconds), SqlDatePart.Millisecond)]
+    [InlineData(nameof(TimeSpan.Ticks), SqlDatePart.Tick)]
+    public void Convert_DateTimeSubtractMember_PreservesDatePartOperandOrderAndSourceBindings(
+        string memberName, SqlDatePart expectedDatePart)
+    {
+        var input = new DateSubtractInput(
+            Start: new DateTime(2024, 1, 10, 10, 5, 30),
+            End: new DateTime(2024, 1, 1, 8, 3, 20));
+        var inputExpression = Expression.Constant(input);
+        var startOperand = Expression.Property(inputExpression, nameof(DateSubtractInput.Start));
+        var endOperand = Expression.Property(inputExpression, nameof(DateSubtractInput.End));
+        var subtractMethod = typeof(DateTime).GetMethod(nameof(DateTime.Subtract), [typeof(DateTime)])!;
+        var subtract = Expression.Call(startOperand, subtractMethod, endOperand);
+        var expression = Expression.Property(subtract, memberName);
+
+        var dateSubtract = Assert.IsType<SqlDateSubtractExpression>(Convert(expression));
+
+        Assert.Equal(SqlExpressionType.DateSubtract, dateSubtract.NodeType);
+        Assert.Equal(expectedDatePart, dateSubtract.DatePart);
+        AssertDateTimeSourceBinding(dateSubtract.StartDate, input.Start, startOperand);
+        AssertDateTimeSourceBinding(dateSubtract.EndDate, input.End, endOperand);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void Convert_NewDateTime_PreservesPartsInConstructorOrderAndSourceBindings(int partCount)
+    {
+        var input = new DateTimeParts(2024, 2, 29, 13, 14, 15, 125);
+        var inputExpression = Expression.Constant(input);
+        var partNames = new[]
+        {
+            nameof(DateTimeParts.Year),
+            nameof(DateTimeParts.Month),
+            nameof(DateTimeParts.Day),
+            nameof(DateTimeParts.Hour),
+            nameof(DateTimeParts.Minute),
+            nameof(DateTimeParts.Second),
+            nameof(DateTimeParts.Millisecond)
+        };
+        var sourceOperands = partNames
+            .Take(partCount)
+            .Select(name => Expression.Property(inputExpression, name))
+            .ToArray();
+        var constructor = typeof(DateTime).GetConstructor(Enumerable.Repeat(typeof(int), partCount).ToArray())!;
+        var expression = Expression.New(constructor, sourceOperands);
+
+        var newDateTime = Assert.IsType<SqlNewDateTimeExpression>(Convert(expression));
+
+        Assert.Equal(SqlExpressionType.NewDateTime, newDateTime.NodeType);
+        var convertedParts = new SqlExpression?[]
+        {
+            newDateTime.Year,
+            newDateTime.Month,
+            newDateTime.Day,
+            newDateTime.Hour,
+            newDateTime.Minute,
+            newDateTime.Second,
+            newDateTime.Millisecond
+        };
+        for (var index = 0; index < partCount; index++)
+        {
+            var value = input.GetType().GetProperty(partNames[index])!.GetValue(input)!;
+            AssertSourceBinding(convertedParts[index]!, value, sourceOperands[index], typeof(int));
+        }
+        for (var index = partCount; index < convertedParts.Length; index++)
+            Assert.Null(convertedParts[index]);
+    }
+
+    [Fact]
+    public void Convert_NextDayBoundary_CastsSourceToDateBeforeAddingOneDay()
+    {
+        DateTime? date = new DateTime(2024, 1, 1, 10, 5, 30);
+        Expression<Func<DateTime?>> source = () => date;
+
+        var dateAdd = Assert.IsType<SqlDateAddExpression>(
+            Convert(new NextDayBoundaryExpression(source.Body)));
+
+        Assert.Equal(SqlExpressionType.DateAdd, dateAdd.NodeType);
+        Assert.Equal(SqlDatePart.Day, dateAdd.DatePart);
+        Assert.Equal(1, Assert.IsType<SqlLiteralExpression>(dateAdd.Interval).LiteralValue);
+        var cast = Assert.IsType<SqlCastExpression>(dateAdd.DateExpression);
+        AssertSourceBinding(cast.Expression, date, source.Body, typeof(DateTime?));
+        Assert.Equal(typeof(DateTime), cast.SqlDataType.ClrType);
+        Assert.Equal(SqlDataTypeNames.Date, cast.SqlDataType.DbType);
+        Assert.False(cast.SqlDataType.IsNullable);
     }
 
     [Fact]
@@ -321,4 +455,11 @@ public class LinqToSqlScalarConversionTests
 
     private sealed record DateAddInput(
         DateTime Date, int IntegerInterval, double FloatingInterval, long TickInterval);
+
+    private sealed record DateTimeInput(DateTime Date);
+
+    private sealed record DateSubtractInput(DateTime Start, DateTime End);
+
+    private sealed record DateTimeParts(
+        int Year, int Month, int Day, int Hour, int Minute, int Second, int Millisecond);
 }
