@@ -36,6 +36,38 @@ internal static class LinqToSqlTestConverter
         return new LinqToSqlConverter(treeConverter, postProcessorProvider: null).Convert(expression);
     }
 
+    /// <summary>
+    ///     Runs the engine's own navigation preprocessors (no ORM layer) until the tree stops changing, the way the
+    ///     ORM's provider loops its list. Only the navigation ones are listed: the tests that use this write queries
+    ///     with query roots already in place and plain navigation properties.
+    /// </summary>
+    public static Expression PreprocessNavigations(Expression expression, IReadOnlyList<EntityMetadata> entities)
+    {
+        var model = new TestModel(entities.ToDictionary(entity => entity.ClrType));
+        IExpressionPreprocessor[] preprocessors =
+        [
+            new Atis.SqlExpressionEngine.Preprocessors.NavigateToManyPreprocessor(model),
+            new Atis.SqlExpressionEngine.Preprocessors.NavigateToOnePreprocessor(model)
+        ];
+        for (var iteration = 0; iteration < 50; iteration++)
+        {
+            var changed = false;
+            foreach (var preprocessor in preprocessors)
+            {
+                preprocessor.Initialize();
+                var result = preprocessor.Preprocess(expression);
+                if (result != expression)
+                {
+                    expression = result;
+                    changed = true;
+                }
+            }
+            if (!changed)
+                return expression;
+        }
+        throw new InvalidOperationException("The navigation preprocessors did not settle.");
+    }
+
     private sealed class ConverterServices(IReadOnlyDictionary<Type, object> services)
         : IExpressionConverterDependencyProvider
     {
