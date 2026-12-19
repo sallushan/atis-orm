@@ -242,6 +242,42 @@ public class LinqToSqlScalarConversionTests
         Assert.False(cast.SqlDataType.UseMaxLength);
     }
 
+    [Theory]
+    [InlineData(nameof(DateTime.AddYears), SqlDatePart.Year, nameof(DateAddInput.IntegerInterval))]
+    [InlineData(nameof(DateTime.AddMonths), SqlDatePart.Month, nameof(DateAddInput.IntegerInterval))]
+    [InlineData(nameof(DateTime.AddDays), SqlDatePart.Day, nameof(DateAddInput.FloatingInterval))]
+    [InlineData(nameof(DateTime.AddHours), SqlDatePart.Hour, nameof(DateAddInput.FloatingInterval))]
+    [InlineData(nameof(DateTime.AddMinutes), SqlDatePart.Minute, nameof(DateAddInput.FloatingInterval))]
+    [InlineData(nameof(DateTime.AddSeconds), SqlDatePart.Second, nameof(DateAddInput.FloatingInterval))]
+    [InlineData(nameof(DateTime.AddMilliseconds), SqlDatePart.Millisecond, nameof(DateAddInput.FloatingInterval))]
+    [InlineData(nameof(DateTime.AddTicks), SqlDatePart.Tick, nameof(DateAddInput.TickInterval))]
+    public void Convert_DateTimeAddMethod_PreservesDatePartOperandOrderAndSourceBindings(
+        string methodName, SqlDatePart expectedDatePart, string intervalPropertyName)
+    {
+        var input = new DateAddInput(
+            new DateTime(2024, 1, 1, 10, 5, 30),
+            IntegerInterval: 2,
+            FloatingInterval: 2.5,
+            TickInterval: 25L);
+        var inputExpression = Expression.Constant(input);
+        var dateOperand = Expression.Property(inputExpression, nameof(DateAddInput.Date));
+        var intervalProperty = input.GetType().GetProperty(intervalPropertyName)!;
+        var intervalOperand = Expression.Property(inputExpression, intervalProperty);
+        var method = typeof(DateTime).GetMethod(methodName, [intervalOperand.Type])!;
+        var expression = Expression.Call(dateOperand, method, intervalOperand);
+
+        var dateAdd = Assert.IsType<SqlDateAddExpression>(Convert(expression));
+
+        Assert.Equal(SqlExpressionType.DateAdd, dateAdd.NodeType);
+        Assert.Equal(expectedDatePart, dateAdd.DatePart);
+        AssertSourceBinding(dateAdd.DateExpression, input.Date, dateOperand, typeof(DateTime));
+        AssertSourceBinding(
+            dateAdd.Interval,
+            intervalProperty.GetValue(input)!,
+            intervalOperand,
+            intervalOperand.Type);
+    }
+
     [Fact]
     public void Convert_ArrayInitializer_PreservesLiteralAndCapturedElementsInOrder()
     {
@@ -270,12 +306,19 @@ public class LinqToSqlScalarConversionTests
 
     private void AssertDateTimeSourceBinding(
         SqlExpression sqlExpression, DateTime value, Expression sourceOperand)
+        => AssertSourceBinding(sqlExpression, value, sourceOperand, typeof(DateTime));
+
+    private void AssertSourceBinding(
+        SqlExpression sqlExpression, object value, Expression sourceOperand, Type valueType)
     {
         var parameter = Assert.IsType<SqlParameterExpression>(sqlExpression);
         Assert.Equal(value, parameter.Value);
         Assert.Equal(identityProvider.GetIdentity(sourceOperand), parameter.Identity);
-        Assert.Equal(typeof(DateTime), parameter.ValueType);
+        Assert.Equal(valueType, parameter.ValueType);
     }
 
     private sealed record Filter(int? Minimum);
+
+    private sealed record DateAddInput(
+        DateTime Date, int IntegerInterval, double FloatingInterval, long TickInterval);
 }
