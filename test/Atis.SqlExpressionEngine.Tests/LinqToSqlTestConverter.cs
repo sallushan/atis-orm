@@ -13,6 +13,10 @@ internal static class LinqToSqlTestConverter
 {
     public static SqlExpression Convert(
         Expression expression, EntityMetadata? entity = null, IVariableIdentityProvider? identityProvider = null)
+        => ConvertWithMappings(expression, entity is null ? [] : [entity], identityProvider);
+
+    public static SqlExpression ConvertWithMappings(
+        Expression expression, IReadOnlyList<EntityMetadata> entities, IVariableIdentityProvider? identityProvider = null)
     {
         var reflection = new ReflectionService();
         var evaluator = new ExpressionEvaluator();
@@ -24,7 +28,7 @@ internal static class LinqToSqlTestConverter
             [typeof(ISqlDataTypeFactory)] = new SqlDataTypeFactory(),
             [typeof(ILambdaParameterToDataSourceMapper)] = new LambdaParameterToDataSourceMapper(),
             [typeof(ILogger)] = NullLogger.Instance,
-            [typeof(IModel)] = new TestModel(entity)
+            [typeof(IModel)] = new TestModel(entities.ToDictionary(entity => entity.ClrType))
         });
         var factories = new LinqToSqlConverterFactoryProvider(
             reflection, evaluator, identityProvider ?? new VariableIdentityProvider(), []);
@@ -40,12 +44,12 @@ internal static class LinqToSqlTestConverter
         public T GetDependencyRequired<T>() => (T)GetDependencyRequired(typeof(T));
     }
 
-    private sealed class TestModel(EntityMetadata? entity) : IModel
+    private sealed class TestModel(IReadOnlyDictionary<Type, EntityMetadata> entities) : IModel
     {
-        public bool CanBeEntity(Type type) => entity?.ClrType == type;
+        public bool CanBeEntity(Type type) => entities.ContainsKey(type);
 
         public EntityMetadata GetRequiredEntity(Type type)
-            => entity?.ClrType == type
+            => entities.TryGetValue(type, out var entity)
                 ? entity
                 : throw new InvalidOperationException($"No test entity mapping for {type}.");
     }
