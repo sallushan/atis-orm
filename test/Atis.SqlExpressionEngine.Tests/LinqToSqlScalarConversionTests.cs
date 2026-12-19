@@ -97,6 +97,38 @@ public class LinqToSqlScalarConversionTests
     }
 
     [Fact]
+    public void Convert_LogicalNot_PreservesOperatorAndOperandBinding()
+    {
+        var enabled = true;
+        Expression<Func<bool>> expression = () => !enabled;
+        var sourceOperand = Assert.IsType<UnaryExpression>(expression.Body).Operand;
+
+        var not = Assert.IsType<SqlNotExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.Not, not.NodeType);
+        var operand = Assert.IsType<SqlParameterExpression>(not.Operand);
+        Assert.Equal(enabled, operand.Value);
+        Assert.Equal(identityProvider.GetIdentity(sourceOperand), operand.Identity);
+        Assert.Equal(typeof(bool), operand.ValueType);
+    }
+
+    [Fact]
+    public void Convert_NumericNegation_PreservesOperatorAndOperandBinding()
+    {
+        var amount = 9;
+        Expression<Func<int>> expression = () => -amount;
+        var sourceOperand = Assert.IsType<UnaryExpression>(expression.Body).Operand;
+
+        var negate = Assert.IsType<SqlNegateExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.Negate, negate.NodeType);
+        var operand = Assert.IsType<SqlParameterExpression>(negate.Operand);
+        Assert.Equal(amount, operand.Value);
+        Assert.Equal(identityProvider.GetIdentity(sourceOperand), operand.Identity);
+        Assert.Equal(typeof(int), operand.ValueType);
+    }
+
+    [Fact]
     public void Convert_Conditional_PreservesTestAndBothBranches()
     {
         var score = 9;
