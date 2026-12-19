@@ -195,7 +195,96 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                 this.CheckNoneOf(violations, "R4-ForwardJoinReference", $"join #{i} condition", join.JoinCondition, laterAliases, "uses a data source that comes after it");
             }
 
+            this.CheckSourceColumns(violations);
             return violations;
+        }
+
+        private void CheckSourceColumns(List<(string Rule, string Message)> violations)
+        {
+            var checker = new SourceColumnChecker(this.dataSources, violations);
+            checker.Check("query shape", this.QueryShape);
+            foreach (var column in this.selectList)
+                checker.Check($"select column '{column.Alias}'", column.ColumnExpression);
+            foreach (var where in this.whereClause)
+                checker.Check("where clause", where.Predicate);
+            checker.Check("group by clause", this.GroupByClause);
+            foreach (var having in this.havingClause)
+                checker.Check("having clause", having.Predicate);
+            foreach (var orderBy in this.orderByClause)
+                checker.Check("order by clause", orderBy.ColumnExpression);
+            for (var i = 0; i < this.dataSources.Count; i++)
+            {
+                checker.Check(i == 0 ? "from source" : $"join #{i} source", this.dataSources[i].QuerySource);
+                if (this.dataSources[i] is JoinDataSource join)
+                    checker.Check($"join #{i} condition", join.JoinCondition);
+            }
+        }
+
+        private sealed class SourceColumnChecker : SqlExpressionVisitor
+        {
+            private readonly Stack<ILookup<Guid, SqlQuerySourceExpression>> scopes =
+                new Stack<ILookup<Guid, SqlQuerySourceExpression>>();
+            private readonly List<(string Rule, string Message)> violations;
+            private string location;
+
+            public SourceColumnChecker(IEnumerable<AliasedDataSource> sources, List<(string Rule, string Message)> violations)
+            {
+                this.scopes.Push(sources.ToLookup(x => x.Alias, x => x.QuerySource));
+                this.violations = violations;
+            }
+
+            public void Check(string location, SqlExpression expression)
+            {
+                this.location = location;
+                try
+                {
+                    this.Visit(expression);
+                }
+                catch (Exception ex)
+                {
+                    this.violations.Add(("CheckerError", $"{location}: could not check source columns ({ex.GetType().Name}: {ex.Message})."));
+                }
+            }
+
+            protected internal override SqlExpression VisitSqlDerivedTable(SqlDerivedTableExpression node)
+            {
+                this.scopes.Push(node.AllDataSources.ToLookup(x => x.Alias, x => x.QuerySource));
+                try
+                {
+                    return base.VisitSqlDerivedTable(node);
+                }
+                finally
+                {
+                    this.scopes.Pop();
+                }
+            }
+
+            protected internal override SqlExpression VisitSqlDataSourceColumn(SqlDataSourceColumnExpression node)
+            {
+                // A correlated subquery can be checked on its own before its enclosing query is available.
+                // Resolve the nearest scope that knows the alias and defer references outside these scopes.
+                foreach (var scope in this.scopes)
+                {
+                    var source = scope[node.DataSourceAlias].FirstOrDefault();
+                    if (source is null)
+                        continue;
+
+                    var missing = source is SqlTableExpression table
+                        ? !table.TableColumns.Any(column => column.DatabaseColumnName == node.ColumnName)
+                        : source is SqlDerivedTableExpression derivedTable && derivedTable.SelectColumnCollection != null
+                            && !derivedTable.SelectColumnCollection.SelectColumns.Any(column => column.Alias == node.ColumnName);
+
+                    if (missing)
+                    {
+                        var alias = DebugAliasGenerator.GetAlias(node.DataSourceAlias);
+                        this.violations.Add(("R5-UnknownSourceColumn",
+                            $"{this.location}: column '{node.ColumnName}' is not exposed by source {alias}."));
+                    }
+                    break;
+                }
+
+                return node;
+            }
         }
 
         /// <summary>

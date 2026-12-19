@@ -336,6 +336,86 @@ public class LinqToSqlQueryConversionTests
             });
     }
 
+    [Theory]
+    [InlineData(false, SqlJoinType.Inner)]
+    [InlineData(true, SqlJoinType.Left)]
+    public void Convert_SelectManyWithCorrelatedSource_ResolvesPredicateAsJoinCondition(
+        bool defaultIfEmpty, SqlJoinType expectedJoinType)
+    {
+        var query = Employees().SelectMany(
+            CorrelatedEmployeesSelector(defaultIfEmpty),
+            (employee, colleague) => new
+            {
+                EmployeeNumber = employee.Id,
+                ColleagueName = colleague.Name
+            });
+
+        var result = Convert(query);
+        var join = Assert.Single(result.Joins);
+
+        AssertTable(join.QuerySource, "employees");
+        Assert.Equal(expectedJoinType, join.JoinType);
+        Assert.False(join.IsNavigationJoin);
+        Assert.Null(join.JoinName);
+        var predicate = Assert.IsType<SqlBinaryExpression>(join.JoinCondition);
+        Assert.Equal(SqlExpressionType.Equal, predicate.NodeType);
+        AssertColumn(predicate.Left, join.Alias, "department_code");
+        AssertColumn(predicate.Right, result.FromSource.Alias, "department_code");
+        Assert.Null(result.WhereClause);
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("EmployeeNumber", column.Alias);
+                AssertColumn(column.ColumnExpression, result.FromSource.Alias, "employee_id");
+            },
+            column =>
+            {
+                Assert.Equal("ColleagueName", column.Alias);
+                AssertColumn(column.ColumnExpression, join.Alias, "employee_name");
+            });
+    }
+
+    [Fact]
+    public void Convert_GroupJoinThenDefaultIfEmptySelectMany_ProducesLeftJoin()
+    {
+        var employees = Employees();
+        var colleagues = Employees();
+        var query =
+            from employee in employees
+            join colleague in colleagues
+                on employee.Department equals colleague.Department into colleagueGroup
+            from colleague in colleagueGroup.DefaultIfEmpty()
+            select new
+            {
+                EmployeeNumber = employee.Id,
+                ColleagueName = colleague.Name
+            };
+
+        var result = Convert(query);
+        var join = Assert.Single(result.Joins);
+
+        AssertTable(result.FromSource.QuerySource, "employees");
+        AssertTable(join.QuerySource, "employees");
+        Assert.Equal(SqlJoinType.Left, join.JoinType);
+        Assert.False(join.IsNavigationJoin);
+        Assert.Null(join.JoinName);
+        var predicate = Assert.IsType<SqlBinaryExpression>(join.JoinCondition);
+        Assert.Equal(SqlExpressionType.Equal, predicate.NodeType);
+        AssertColumn(predicate.Left, result.FromSource.Alias, "department_code");
+        AssertColumn(predicate.Right, join.Alias, "department_code");
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("EmployeeNumber", column.Alias);
+                AssertColumn(column.ColumnExpression, result.FromSource.Alias, "employee_id");
+            },
+            column =>
+            {
+                Assert.Equal("ColleagueName", column.Alias);
+                AssertColumn(column.ColumnExpression, join.Alias, "employee_name");
+            });
+    }
+
     [Fact]
     public void Convert_GroupByCompositeKey_ProjectsBothKeyMembersFromTheGroupedSource()
     {
@@ -456,6 +536,106 @@ public class LinqToSqlQueryConversionTests
         AssertColumn(aggregate.StringExpression, result.FromSource.Alias, "employee_name");
     }
 
+    [Fact]
+    public void Convert_DistinctAfterProjection_MarksProjectedQueryDistinct()
+    {
+        var query = Employees()
+            .Select(employee => new { Team = employee.Department, EmployeeName = employee.Name })
+            .Distinct();
+
+        var result = Convert(query);
+
+        Assert.True(result.IsDistinct);
+        Assert.Collection(result.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("Team", column.Alias);
+                AssertColumn(column.ColumnExpression, result.FromSource.Alias, "department_code");
+            },
+            column =>
+            {
+                Assert.Equal("EmployeeName", column.Alias);
+                AssertColumn(column.ColumnExpression, result.FromSource.Alias, "employee_name");
+            });
+    }
+
+    [Fact]
+    public void Convert_Union_StoresBothProjectedBranchesInOrder()
+    {
+        var sales = Employees()
+            .Where(employee => employee.Department == "Sales")
+            .Select(employee => new { Team = employee.Department, EmployeeNumber = employee.Id });
+        var support = Employees()
+            .Where(employee => employee.Department == "Support")
+            .Select(employee => new { Team = employee.Department, EmployeeNumber = employee.Id });
+
+        var union = Assert.IsType<SqlUnionQueryExpression>(ConvertExpression(sales.Union(support).Expression));
+
+        Assert.Collection(union.Unions,
+            item => AssertUnionBranch(item, "Sales"),
+            item => AssertUnionBranch(item, "Support"));
+    }
+
+    [Fact]
+    public void Convert_AnyWithPredicate_ProducesExistsOverFilteredLiteralProjection()
+    {
+        Expression<Func<Employee, bool>> predicate = employee => employee.Id > 10;
+        var call = QueryablePredicateCall(nameof(Queryable.Any), predicate);
+
+        var exists = Assert.IsType<SqlExistsExpression>(ConvertExpression(call));
+        var subquery = exists.SubQuery;
+
+        AssertTable(subquery.FromSource.QuerySource, "employees");
+        var condition = Assert.Single(subquery.WhereClause.FilterConditions);
+        Assert.False(condition.UseOrOperator);
+        var comparison = Assert.IsType<SqlBinaryExpression>(condition.Predicate);
+        Assert.Equal(SqlExpressionType.GreaterThan, comparison.NodeType);
+        AssertColumn(comparison.Left, subquery.FromSource.Alias, "employee_id");
+        Assert.Equal(10, Assert.IsType<SqlLiteralExpression>(comparison.Right).LiteralValue);
+        var projection = Assert.Single(subquery.SelectColumnCollection.SelectColumns);
+        Assert.Equal("Col1", projection.Alias);
+        Assert.Equal(1, Assert.IsType<SqlLiteralExpression>(projection.ColumnExpression).LiteralValue);
+        Assert.True(subquery.SelectColumnCollection.IsScalar);
+    }
+
+    [Theory]
+    [InlineData(nameof(Queryable.First))]
+    [InlineData(nameof(Queryable.FirstOrDefault))]
+    public void Convert_FirstFamilyWithPredicate_FiltersAndTakesOne(string methodName)
+    {
+        Expression<Func<Employee, bool>> predicate = employee => employee.Department == "Sales";
+
+        var result = Assert.IsType<SqlDerivedTableExpression>(
+            ConvertExpression(QueryablePredicateCall(methodName, predicate)));
+
+        Assert.Equal(1, result.Top);
+        var comparison = Assert.IsType<SqlBinaryExpression>(
+            Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(SqlExpressionType.Equal, comparison.NodeType);
+        AssertColumn(comparison.Left, result.FromSource.Alias, "department_code");
+        Assert.Equal("Sales", Assert.IsType<SqlLiteralExpression>(comparison.Right).LiteralValue);
+        AssertEmployeeProjection(result, result.FromSource.Alias);
+    }
+
+    [Theory]
+    [InlineData(nameof(Queryable.Single))]
+    [InlineData(nameof(Queryable.SingleOrDefault))]
+    public void Convert_SingleFamilyWithPredicate_FiltersAndTakesTwo(string methodName)
+    {
+        Expression<Func<Employee, bool>> predicate = employee => employee.Department == "Sales";
+
+        var result = Assert.IsType<SqlDerivedTableExpression>(
+            ConvertExpression(QueryablePredicateCall(methodName, predicate)));
+
+        Assert.Equal(2, result.Top);
+        var comparison = Assert.IsType<SqlBinaryExpression>(
+            Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(SqlExpressionType.Equal, comparison.NodeType);
+        AssertColumn(comparison.Left, result.FromSource.Alias, "department_code");
+        Assert.Equal("Sales", Assert.IsType<SqlLiteralExpression>(comparison.Right).LiteralValue);
+        AssertEmployeeProjection(result, result.FromSource.Alias);
+    }
+
     [Theory]
     [InlineData(false, SortDirection.Ascending, SortDirection.Descending)]
     [InlineData(true, SortDirection.Descending, SortDirection.Ascending)]
@@ -522,10 +702,49 @@ public class LinqToSqlQueryConversionTests
     private static SqlDerivedTableExpression Convert(IQueryable query)
         => Assert.IsType<SqlDerivedTableExpression>(LinqToSqlTestConverter.Convert(query.Expression, EmployeeMapping));
 
+    private static SqlExpression ConvertExpression(Expression expression)
+        => LinqToSqlTestConverter.Convert(expression, EmployeeMapping);
+
     private static Expression<Func<Employee, IEnumerable<Employee>>> IndependentEmployeesSelector()
         => Expression.Lambda<Func<Employee, IEnumerable<Employee>>>(
             Employees().Expression,
             Expression.Parameter(typeof(Employee), "employee"));
+
+    private static Expression<Func<Employee, IEnumerable<Employee>>> CorrelatedEmployeesSelector(bool defaultIfEmpty)
+    {
+        var employee = Expression.Parameter(typeof(Employee), "employee");
+        var colleague = Expression.Parameter(typeof(Employee), "colleague");
+        var predicate = Expression.Lambda<Func<Employee, bool>>(
+            Expression.Equal(
+                Expression.Property(colleague, nameof(Employee.Department)),
+                Expression.Property(employee, nameof(Employee.Department))),
+            colleague);
+        Expression collection = Expression.Call(
+            typeof(Queryable),
+            nameof(Queryable.Where),
+            [typeof(Employee)],
+            Employees().Expression,
+            Expression.Quote(predicate));
+        if (defaultIfEmpty)
+        {
+            collection = Expression.Call(
+                typeof(Queryable),
+                nameof(Queryable.DefaultIfEmpty),
+                [typeof(Employee)],
+                collection);
+        }
+
+        return Expression.Lambda<Func<Employee, IEnumerable<Employee>>>(collection, employee);
+    }
+
+    private static MethodCallExpression QueryablePredicateCall(
+        string methodName, Expression<Func<Employee, bool>> predicate)
+        => Expression.Call(
+            typeof(Queryable),
+            methodName,
+            [typeof(Employee)],
+            Employees().Expression,
+            Expression.Quote(predicate));
 
     private static SqlExpression Projected(SqlDerivedTableExpression query, string alias)
         => Assert.Single(query.SelectColumnCollection.SelectColumns, column => column.Alias == alias).ColumnExpression;
@@ -558,6 +777,49 @@ public class LinqToSqlQueryConversionTests
 
     private static void AssertTable(SqlExpression expression, string tableName)
         => Assert.Equal(tableName, Assert.IsType<SqlTableExpression>(expression).SqlTable.TableName);
+
+    private static void AssertEmployeeProjection(SqlDerivedTableExpression query, Guid alias)
+    {
+        Assert.Collection(query.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal(nameof(Employee.Id), column.Alias);
+                AssertColumn(column.ColumnExpression, alias, "employee_id");
+            },
+            column =>
+            {
+                Assert.Equal(nameof(Employee.Department), column.Alias);
+                AssertColumn(column.ColumnExpression, alias, "department_code");
+            },
+            column =>
+            {
+                Assert.Equal(nameof(Employee.Name), column.Alias);
+                AssertColumn(column.ColumnExpression, alias, "employee_name");
+            });
+    }
+
+    private static void AssertUnionBranch(UnionItem item, string department)
+    {
+        Assert.Equal(SqlUnionType.Union, item.UnionType);
+        var branch = item.DerivedTable;
+        AssertTable(branch.FromSource.QuerySource, "employees");
+        var comparison = Assert.IsType<SqlBinaryExpression>(
+            Assert.Single(branch.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(SqlExpressionType.Equal, comparison.NodeType);
+        AssertColumn(comparison.Left, branch.FromSource.Alias, "department_code");
+        Assert.Equal(department, Assert.IsType<SqlLiteralExpression>(comparison.Right).LiteralValue);
+        Assert.Collection(branch.SelectColumnCollection.SelectColumns,
+            column =>
+            {
+                Assert.Equal("Team", column.Alias);
+                AssertColumn(column.ColumnExpression, branch.FromSource.Alias, "department_code");
+            },
+            column =>
+            {
+                Assert.Equal("EmployeeNumber", column.Alias);
+                AssertColumn(column.ColumnExpression, branch.FromSource.Alias, "employee_id");
+            });
+    }
 
     private static void AssertCountCondition(
         FilterCondition condition, bool useOr, SqlExpressionType comparison, int bound)

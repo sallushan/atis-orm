@@ -577,23 +577,13 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
             // if external query is a derived table
             if (newQuerySource is SqlDerivedTableExpression derivedTable)
             {
-                // We will provide this tempAlias for JoinableQueryBuilder which will replace the outer query aliases
-                // with this tempAlias, if JoinQueryBuilder suggests that inner join is not possible then this
-                // tempAlias will not be used any further.
+                // Use the same alias for the new join source and its extracted predicate.
                 var tempAlias = Guid.NewGuid();
-                // We'll try to check if that derived table can be added as Inner join instead of Cross Join
                 var joinableQueryBuilder = new JoinableQueryBuilder(derivedTable, new HashSet<Guid>(this.dataSources.Select(x => x.Alias)), this.SqlFactory, tempAlias);
-                if (joinableQueryBuilder.TryBuild(out var builderResult))
+                if (joinableQueryBuilder.TryBuild(collapseTableOnlySource: true, out var builderResult))
                 {
-                    // Ok we are here it means we can add the derived table as inner join.
-                    // Now we are checking if the incoming derived table can be converted to simple Table
-                    // because this is possible that the query only had 1 where clause and that was actually
-                    // the join condition which JoinQueryBuilder has already extracted in JoinConditions.
-                    newQuerySource = builderResult.NormalizedDerivedTable.ConvertToTableIfPossible();
+                    newQuerySource = builderResult.JoinSource;
                     joinCondition = builderResult.JoinCondition;
-                    // Since JoinableQueryBuilder has successfully created the join conditions and 
-                    // has normalized the given newQuerySource, we can now use the tempAlias when
-                    // we add newQuerySource in this SqlSelectExpression.
                     newDataSourceAlias = tempAlias;
                     joinType = joinCondition != null ? SqlJoinType.Inner : SqlJoinType.Cross;
                     tag = tag ?? derivedTable.Tag;

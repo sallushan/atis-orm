@@ -13,13 +13,21 @@ namespace Atis.SqlExpressionEngine.Internal
     public class JoinableQueryBuilderResult
     {
         public JoinableQueryBuilderResult(SqlDerivedTableExpression normalizedDerivedTable, SqlExpression joinCondition, IReadOnlyCollection<SqlExpression> otherTablePredicateSides)
+            : this(normalizedDerivedTable, normalizedDerivedTable, joinCondition, otherTablePredicateSides)
+        {
+        }
+
+        internal JoinableQueryBuilderResult(SqlDerivedTableExpression normalizedDerivedTable, SqlQuerySourceExpression joinSource,
+            SqlExpression joinCondition, IReadOnlyCollection<SqlExpression> otherTablePredicateSides)
         {
             this.NormalizedDerivedTable = normalizedDerivedTable;
+            this.JoinSource = joinSource;
             this.JoinCondition = joinCondition;
             this.OtherTablePredicateSides = otherTablePredicateSides;
         }
 
         public SqlDerivedTableExpression NormalizedDerivedTable { get;  }
+        internal SqlQuerySourceExpression JoinSource { get; }
         public SqlExpression JoinCondition { get; }
         public IReadOnlyCollection<SqlExpression> OtherTablePredicateSides { get; }
     }
@@ -79,44 +87,54 @@ namespace Atis.SqlExpressionEngine.Internal
         }
 
         public bool TryBuild(out JoinableQueryBuilderResult result)
+            => this.TryBuild(collapseTableOnlySource: false, out result);
+
+        internal bool TryBuild(bool collapseTableOnlySource, out JoinableQueryBuilderResult result)
         {
             if (this.IsJoinable())
-            {
-                return this.TryBuildUnsafe(out result);
-            }
+                return this.TryBuildUnsafe(collapseTableOnlySource, out result);
+
             result = null;
             return false;
         }
 
         public bool TryBuildUnsafe(out JoinableQueryBuilderResult result)
+            => this.TryBuildUnsafe(collapseTableOnlySource: false, out result);
+
+        private bool TryBuildUnsafe(bool collapseTableOnlySource, out JoinableQueryBuilderResult result)
         {
-            if (JoinPredicateExtractor.TryExtractJoinPredicates(derivedTable, this.externalDataSourceAliases, out var derivedTableToJoinNormalized, out var joinConditions, out var otherTablePredicateSides))
+            if (!JoinPredicateExtractor.TryExtractJoinPredicates(
+                this.derivedTable, this.externalDataSourceAliases, out var normalizedTable,
+                out var joinPredicates, out var otherTablePredicateSides))
             {
-                SqlExpression joinCondition;
-                if (joinConditions?.Count > 0)
+                result = null;
+                return false;
+            }
+
+            var joinSource = collapseTableOnlySource ? normalizedTable.ConvertToTableIfPossible() : normalizedTable;
+            SqlExpression joinCondition = null;
+            if (joinPredicates?.Count > 0)
+            {
+                joinCondition = this.CombinePredicates(joinPredicates);
+                if (joinSource is SqlDerivedTableExpression)
                 {
-                    joinCondition = this.CombinePredicates(joinConditions);
-
-                    var derivedTableProjections = derivedTableToJoinNormalized.SelectColumnCollection.SelectColumns.Where(x => !(x.ColumnExpression is SqlQueryableExpression)).ToArray();
-                    // Since SqlDerivedTableExpression has this condition that it's SelectList cannot be null / empty, therefore,
-                    // we are guaranteed that we will have at least 1 column in the derivedTable.
-                    // This query has been wrapped, so the actual query has been moved inside as derived table,
-                    // so the select list expression should have same expressions as sqlExpression
-                    var tempDs = new AliasedDataSource(derivedTableToJoinNormalized, this.newDataSourceAlias);
-                    joinCondition = SubQueryProjectionReplacementVisitor.FindAndReplace(derivedTableProjections, tempDs, joinCondition);
-
-                    // we cannot do find and replace in otherTablePredicateSides because they will be used internally within the derivedTable
+                    var projections = normalizedTable.SelectColumnCollection.SelectColumns
+                        .Where(column => !(column.ColumnExpression is SqlQueryableExpression))
+                        .ToArray();
+                    var source = new AliasedDataSource(joinSource, this.newDataSourceAlias);
+                    joinCondition = SubQueryProjectionReplacementVisitor.FindAndReplace(projections, source, joinCondition);
                 }
                 else
                 {
-                    joinCondition = null;
+                    // Removing the projection exposes the original source's column names.
+                    var aliasMap = new Dictionary<Guid, Guid> { [normalizedTable.FromSource.Alias] = this.newDataSourceAlias };
+                    joinCondition = ReplaceDataSourceAliasVisitor.FindAndReplace(aliasMap, joinCondition);
                 }
-
-                result = new JoinableQueryBuilderResult(derivedTableToJoinNormalized, joinCondition, otherTablePredicateSides);
-                return true;
             }
-            result = null;
-            return false;
+
+            // The other predicate sides are still used inside the normalized derived table.
+            result = new JoinableQueryBuilderResult(normalizedTable, joinSource, joinCondition, otherTablePredicateSides);
+            return true;
         }
 
         private SqlExpression CombinePredicates(IEnumerable<SqlExpression> predicates)

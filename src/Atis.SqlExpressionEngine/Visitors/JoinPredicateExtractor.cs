@@ -208,10 +208,30 @@ namespace Atis.SqlExpressionEngine.Visitors
             return result;
         }
 
+        // this method will be running on the other query that is being joined
         protected internal override SqlExpression VisitSqlDataSourceColumn(SqlDataSourceColumnExpression node)
         {
+            // if we are in some other part of the joined table
+            // other part = NOT the Where Clause, for example, in the Select List, in the Order By, etc.
             if (!this.IsVisitingTargetWhereClause())                        // if not visiting where clause of sourceQuery
             {
+                // node = Data Source Column it can be 
+                //  joined table's data source or some other data source
+                // e.g.
+                //      select j_2.Field1, j_2.Field2 from joining_table j_2 where j_2.Field3 = a_1.Field1  (a_1 = source query)
+                //
+                //  j_2 = joining table's data source
+                //  a_1 = External Data Source
+                //
+                //  above example is good
+                //
+                //      select j_2.Field1, j_2.Field2, a_1.Field1 as C1 from joining_table j_2 where j_2.Field3 = a_1.Field1  (a_1 = source query)
+                //  
+                //  above example is bad because a_1.Field1 is being used in Select List which is NOT part of Where Clause
+                //
+                // below method will return true for a_1.Field1, but since a_1.Field1 is being used in Where Clause
+                // therefore, we'll NOT land here in that case, however, if a_1.Field1 was used in Select that
+                // below JoinIsNotPossible would become true
                 if (this.IsExternalDataSourceAlias(node.DataSourceAlias))   // if the data source alias is external
                 {
                     this.JoinIsNotPossible = true;                          // it means external data source is being used

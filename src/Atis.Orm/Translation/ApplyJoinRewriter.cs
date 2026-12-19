@@ -93,7 +93,8 @@ namespace Atis.Orm.Translation
             if (table.Top != null)
                 table = this.LimitPerKeyWithRowNumber(table, built.OtherTablePredicateSides);
 
-            return new SqlAliasedJoinSourceExpression(joinType, table.ConvertToTableIfPossible(), node.Alias, built.JoinCondition, node.JoinName, node.IsNavigationJoin);
+            // The parent query and ON predicate already reference this source's projection aliases.
+            return new SqlAliasedJoinSourceExpression(joinType, table, node.Alias, built.JoinCondition, node.JoinName, node.IsNavigationJoin);
         }
 
         /// <summary>
