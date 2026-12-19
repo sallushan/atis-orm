@@ -34,6 +34,55 @@ public class LinqToSqlScalarConversionTests
         Assert.Equal(typeof(int?), parameter.ValueType);
     }
 
+    [Fact]
+    public void Convert_NullableValue_PreservesSourceOperandBinding()
+    {
+        int? amount = 9;
+        Expression<Func<int>> expression = () => amount.Value;
+        var sourceOperand = Assert.IsAssignableFrom<MemberExpression>(expression.Body).Expression!;
+
+        var parameter = Assert.IsType<SqlParameterExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.Parameter, parameter.NodeType);
+        Assert.Equal(amount, parameter.Value);
+        Assert.Equal(identityProvider.GetIdentity(sourceOperand), parameter.Identity);
+        Assert.Equal(typeof(int?), parameter.ValueType);
+    }
+
+    [Fact]
+    public void Convert_NumericGetValueOrDefault_CoalescesSourceBindingWithZero()
+    {
+        int? amount = 9;
+        Expression<Func<int>> expression = () => amount.GetValueOrDefault();
+        var sourceOperand = Assert.IsAssignableFrom<MethodCallExpression>(expression.Body).Object!;
+
+        var coalesce = Assert.IsType<SqlBinaryExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.Coalesce, coalesce.NodeType);
+        var operand = Assert.IsType<SqlParameterExpression>(coalesce.Left);
+        Assert.Equal(amount, operand.Value);
+        Assert.Equal(identityProvider.GetIdentity(sourceOperand), operand.Identity);
+        Assert.Equal(typeof(int?), operand.ValueType);
+        Assert.Equal(0, Assert.IsType<SqlLiteralExpression>(coalesce.Right).LiteralValue);
+    }
+
+    [Fact]
+    public void Convert_BooleanGetValueOrDefault_CoalescesSourceBindingWithFalse()
+    {
+        bool? enabled = true;
+        Expression<Func<bool>> expression = () => enabled.GetValueOrDefault();
+        var sourceOperand = Assert.IsAssignableFrom<MethodCallExpression>(expression.Body).Object!;
+
+        var coalesce = Assert.IsType<SqlBinaryExpression>(Convert(expression.Body));
+
+        Assert.Equal(SqlExpressionType.Coalesce, coalesce.NodeType);
+        var operand = Assert.IsType<SqlParameterExpression>(coalesce.Left);
+        Assert.Equal(enabled, operand.Value);
+        Assert.Equal(identityProvider.GetIdentity(sourceOperand), operand.Identity);
+        Assert.Equal(typeof(bool?), operand.ValueType);
+        Assert.Equal(false, Assert.IsType<SqlLiteralExpression>(coalesce.Right).LiteralValue);
+    }
+
     [Theory]
     [InlineData(42)]
     [InlineData(null)]
