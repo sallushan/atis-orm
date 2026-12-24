@@ -6,10 +6,13 @@ namespace Atis.SqlExpressionEngine.Tests;
 public class SqlExpressionHashGeneratorTests
 {
     [Fact]
-    public void GenerateHash_EquivalentTreesWithDifferentParameterValues_HaveEqualHashes()
+    public void GenerateHash_TreesWithDifferentParameterValues_HaveDifferentHashes()
     {
-        Assert.Equal(SqlExpressionHashGenerator.GenerateHash(CreateTree(3)),
+        // The hash tells whether two expressions of one tree are the same expression, so the value counts.
+        Assert.NotEqual(SqlExpressionHashGenerator.GenerateHash(CreateTree(3)),
             SqlExpressionHashGenerator.GenerateHash(CreateTree(9)));
+        Assert.Equal(SqlExpressionHashGenerator.GenerateHash(CreateTree(3)),
+            SqlExpressionHashGenerator.GenerateHash(CreateTree(3)));
     }
 
     [Fact]

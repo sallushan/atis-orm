@@ -32,23 +32,35 @@ namespace Atis.SqlExpressionEngine.Visitors
             return hashCode.ToHashCode();
         }
 
+        // The hash decides whether two expressions of one tree are the same expression (SubQueryProjectionReplacementVisitor
+        // re-points an expression to a projected column whose hash matches). So a literal or a parameter must hash by
+        // what it stands for: two values that only share a hash code (null, 0 and false; 1 and true) or two different
+        // variables of the same type must not match, or a predicate would read another projected column.
+
         protected internal override SqlExpression VisitSqlLiteral(SqlLiteralExpression sqlLiteralExpression)
         {
-            if (sqlLiteralExpression.LiteralValue == null)
-                this.hashCode.Add(0);
-            else
-                this.hashCode.Add(sqlLiteralExpression.LiteralValue);
+            this.AddValue(sqlLiteralExpression.LiteralValue);
             return base.VisitSqlLiteral(sqlLiteralExpression);
         }
 
         protected internal override SqlExpression VisitSqlParameter(SqlParameterExpression sqlParameterExpression)
         {
-            // TODO: might need to add Type as well along with value in SqlParameterExpression
-            if (sqlParameterExpression.Value == null)
-                this.hashCode.Add(0);
-            else
-                this.hashCode.Add(sqlParameterExpression.Value.GetType());
+            // The same variable read twice has the same identity (and so the same value); a different variable has
+            // another identity even when its value is equal.
+            this.hashCode.Add(sqlParameterExpression.Identity);
+            this.hashCode.Add(sqlParameterExpression.ValueType);
+            this.AddValue(sqlParameterExpression.Value);
             return base.VisitSqlParameter(sqlParameterExpression);
+        }
+
+        private void AddValue(object value)
+        {
+            this.hashCode.Add(value is null);
+            if (value is null)
+                return;
+            this.hashCode.Add(value.GetType());
+            // a list (IN values) hashes by its instance: two equal lists do not match, which only means no re-pointing
+            this.hashCode.Add(value);
         }
 
         protected internal override SqlExpression VisitSqlFunction(SqlFunctionExpression node)
