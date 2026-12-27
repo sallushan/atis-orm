@@ -2090,8 +2090,16 @@ namespace Atis.Orm.Translation
                 decimalParams = $"({sqlDataType.Precision}, {sqlDataType.Scale})";
             }
 
-            return $"{sqlDataType.DbType}{length}{decimalParams}";
+            return $"{this.TranslateDataTypeName(sqlDataType.DbType)}{length}{decimalParams}";
         }
+
+        /// <summary>
+        ///     <para>
+        ///         The database's name for a data type. The engine uses neutral names (see
+        ///         <see cref="SqlDataTypeNames"/>), which a dialect maps to its own; the default writes the name as it is.
+        ///     </para>
+        /// </summary>
+        protected virtual string TranslateDataTypeName(string dbType) => dbType;
 
         #endregion
 

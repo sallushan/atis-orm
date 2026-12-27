@@ -54,7 +54,7 @@ public class LinqToSqlGroupByLeftoversConversionTests
         AssertColumn(Assert.Single(Aggregate(result, "Total", SqlAggregateFunction.Sum).Arguments), alias, "employee_salary");
     }
 
-    [Fact(Skip = "Finding: the result-selector overload maps only the key parameter; using the group parameter throws 'No Parameter Mapping found'.")]
+    [Fact]
     public void Convert_GroupByWithResultSelector_ProjectsTheResultSelectorMembers()
     {
         var query = Employees().GroupBy(
@@ -98,21 +98,28 @@ public class LinqToSqlGroupByLeftoversConversionTests
         var result = Convert(query);
 
         AssertColumn(Assert.Single(result.GroupByClause), result.FromSource.Alias, "department_code");
-        // Finding: the member name "Team" is lost here (the column is aliased Col1); the same projection written as a Select keeps it.
+        // The member name is kept, as in the same projection written as a Select (it used to come out as Col1).
         var column = Assert.Single(result.SelectColumnCollection.SelectColumns);
+        Assert.Equal("Team", column.Alias);
         AssertColumn(column.ColumnExpression, result.FromSource.Alias, "department_code");
     }
 
     [Fact]
-    public void Convert_GroupByWithResultSelectorUsingTheGroup_ThrowsNoParameterMapping()
+    public void Convert_GroupByWithElementAndResultSelectors_AggregatesTheElementOfEachGroup()
     {
         var query = Employees().GroupBy(
             employee => employee.Department,
-            (team, members) => new { Team = team, Size = members.Count() });
+            employee => employee.Salary,
+            (team, salaries) => new { Team = team, Total = salaries.Sum(salary => salary), Size = salaries.Count() });
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Convert(query));
+        var result = Convert(query);
+        var alias = result.FromSource.Alias;
 
-        Assert.Contains("No Parameter Mapping found for ParameterExpression 'members'", exception.Message);
+        AssertColumn(Assert.Single(result.GroupByClause), alias, "department_code");
+        Assert.Equal(["Team", "Total", "Size"], Aliases(result));
+        AssertColumn(Projected(result, "Team"), alias, "department_code");
+        AssertColumn(Assert.Single(Aggregate(result, "Total", SqlAggregateFunction.Sum).Arguments), alias, "employee_salary");
+        Assert.Empty(Aggregate(result, "Size", SqlAggregateFunction.Count).Arguments);
     }
 
     // ---- GroupBy: what ends up where ----

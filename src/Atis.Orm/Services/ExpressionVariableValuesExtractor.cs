@@ -121,6 +121,14 @@ namespace Atis.Orm.Services
             if (this.contextualMembers != null && this.contextualMembers.TryGetContextualKey(node.Member, out _))
                 return node;
 
+            // A captured query is inlined by the preprocessor, so the variables inside it are parameters of the
+            // compiled query too, and their values have to be read from it on every execution.
+            if (QueryVariableReader.TryRead(node, out var heldQuery))
+            {
+                this.Visit(heldQuery.Expression);
+                return node;
+            }
+
             if (this.expressionEvaluator.IsVariable(node))
             {
                 // The whole member access evaluates to a value, so stop traversing into the access chain

@@ -180,6 +180,41 @@ public class LinqToSqlStringConversionTests
     }
 
     [Fact]
+    public void Convert_StringPlusANumber_CastsTheNumberToAString()
+    {
+        // C# writes `text + number + "@x"` as Add(Add(text, (object)number), "@x"), both with string.Concat as the
+        // method. SQL '+' on a string and an int converts the STRING to int ('ann' + 1 fails), so the number is cast.
+        var input = new StringInput("ann", "voice", "receipt", Start: 2, Length: 4, Number: 7);
+        Expression<Func<string>> lambda = () => input.Text + input.Number + "@x";
+
+        var outer = Assert.IsType<SqlBinaryExpression>(Convert(lambda.Body));
+
+        Assert.Equal(SqlExpressionType.Add, outer.NodeType);
+        Assert.Equal("@x", Assert.IsType<SqlLiteralExpression>(outer.Right).LiteralValue);
+        var inner = Assert.IsType<SqlBinaryExpression>(outer.Left);
+        Assert.Equal("ann", Assert.IsType<SqlParameterExpression>(inner.Left).Value);
+        var cast = Assert.IsType<SqlCastExpression>(inner.Right);
+        Assert.Equal(7, Assert.IsType<SqlParameterExpression>(cast.Expression).Value);
+        AssertSqlStringType(cast.SqlDataType);
+    }
+
+    [Fact]
+    public void Convert_StringPlusString_AndNumberPlusNumber_AreNotCast()
+    {
+        var input = new StringInput("ann", "voice", "receipt", Start: 2, Length: 4, Number: 7);
+        Expression<Func<string>> strings = () => input.Text + input.Pattern;
+        Expression<Func<int>> numbers = () => input.Start + input.Number;
+
+        var joined = Assert.IsType<SqlBinaryExpression>(Convert(strings.Body));
+        var sum = Assert.IsType<SqlBinaryExpression>(Convert(numbers.Body));
+
+        Assert.IsType<SqlParameterExpression>(joined.Left);
+        Assert.IsType<SqlParameterExpression>(joined.Right);
+        Assert.IsType<SqlParameterExpression>(sum.Left);
+        Assert.IsType<SqlParameterExpression>(sum.Right);
+    }
+
+    [Fact]
     public void Convert_ObjectConcatArguments_PreservesBoxedOperandOrder()
     {
         var input = new StringInput("invoice", "voice", "receipt", Start: 2, Length: 4, Number: 42);

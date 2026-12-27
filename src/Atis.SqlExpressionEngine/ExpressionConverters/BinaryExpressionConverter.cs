@@ -2,6 +2,8 @@
 using Atis.SqlExpressionEngine.Abstractions;
 using Atis.SqlExpressionEngine.SqlExpressions;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
 
 namespace Atis.SqlExpressionEngine.ExpressionConverters
@@ -23,12 +25,20 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         }
 
         /// <inheritdoc/>
+        public override IReadOnlyList<Type> GetConverterDependencyTypes()
+        {
+            // a string '+' casts its non-string operands, see BinaryExpressionConverter.Convert
+            return base.GetConverterDependencyTypes().Concat(new[] { typeof(ISqlDataTypeFactory) }).ToArray();
+        }
+
+        /// <inheritdoc/>
         public override bool TryCreate(IConverterDependencies converterDependencies, Expression expression, ExpressionConverterBase<Expression, SqlExpression>[] converterStack, out ExpressionConverterBase<Expression, SqlExpression> converter)
         {
             if (expression is BinaryExpression binaryExpression)
             {
                 var d = this.GetConverterDependencies(converterDependencies);
-                converter = new BinaryExpressionConverter(d, binaryExpression, converterStack);
+                var sqlDataTypeFactory = converterDependencies.GetRequired<ISqlDataTypeFactory>();
+                converter = new BinaryExpressionConverter(sqlDataTypeFactory, d, binaryExpression, converterStack);
                 return true;
             }
             converter = null;
@@ -51,17 +61,55 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         /// <param name="expression">The binary expression to be converted.</param>
         /// <param name="converterStack">The stack of converters representing the parent chain for context-aware conversion.</param>
         public BinaryExpressionConverter(LinqToSqlExpressionConverterDependencies converterDependencies, BinaryExpression expression, ExpressionConverterBase<Expression, SqlExpression>[] converterStack)
-            : base(converterDependencies, expression, converterStack)
+            : this(sqlDataTypeFactory: null, converterDependencies, expression, converterStack)
         {
         }
+
+        /// <summary>
+        ///     <para>
+        ///         Initializes a new instance of the <see cref="BinaryExpressionConverter"/> class, with the data type
+        ///         factory used to cast the non-string operands of a string <c>+</c>.
+        ///     </para>
+        /// </summary>
+        public BinaryExpressionConverter(ISqlDataTypeFactory sqlDataTypeFactory, LinqToSqlExpressionConverterDependencies converterDependencies, BinaryExpression expression, ExpressionConverterBase<Expression, SqlExpression>[] converterStack)
+            : base(converterDependencies, expression, converterStack)
+        {
+            this.sqlDataTypeFactory = sqlDataTypeFactory;
+        }
+
+        private readonly ISqlDataTypeFactory sqlDataTypeFactory;
 
         /// <inheritdoc />
         public override SqlExpression Convert(SqlExpression[] convertedChildren)
         {
             var left = convertedChildren[0];
             var right = convertedChildren[1];
+            if (this.IsStringConcatenation())
+            {
+                // C# turns `text + number` into string.Concat(object, object), so the number is a string by the time
+                // it is joined. SQL '+' does the opposite: with a string and a number it converts the STRING to the
+                // number ('ann' + 1 fails). So every operand that was not a string in C# is cast to a string first.
+                left = this.CastToStringIfNotString(left, this.Expression.Left);
+                right = this.CastToStringIfNotString(right, this.Expression.Right);
+            }
             SqlBinaryExpression result = this.SqlFactory.CreateBinary(left, right, this.GetSqlExpressionType(this.Expression.NodeType));
             return result;
+        }
+
+        private bool IsStringConcatenation()
+            => this.Expression.NodeType == ExpressionType.Add && this.Expression.Type == typeof(string);
+
+        private SqlExpression CastToStringIfNotString(SqlExpression converted, Expression operand)
+        {
+            // look through the (object) box C# adds around the non-string operand
+            while (operand.NodeType == ExpressionType.Convert || operand.NodeType == ExpressionType.ConvertChecked)
+                operand = ((UnaryExpression)operand).Operand;
+            if (operand.Type == typeof(string))
+                return converted;
+            if (this.sqlDataTypeFactory is null)
+                throw new InvalidOperationException($"'{operand.Type}' is added to a string, which needs a cast to a string, but no {nameof(ISqlDataTypeFactory)} was given to {nameof(BinaryExpressionConverter)}.");
+            // same type as ToString(): -1 means max length
+            return this.SqlFactory.CreateCast(converted, this.sqlDataTypeFactory.CreateNonUnicodeString(-1));
         }
 
         /// <summary>

@@ -40,16 +40,17 @@ namespace Atis.SqlExpressionEngine.Preprocessors
 
             if (this.IsQueryType(updatedNode.Type) &&
                 updatedNode is MemberExpression memberExpr &&
-                memberExpr.Expression is ConstantExpression constExpr &&
-                constExpr.Value != null)
+                TryGetContainer(memberExpr.Expression, out var container))
             {
+                // The query is held by a captured value: `closure.query`, or deeper, `closure.dbc.Customers`
+                // (a captured object that holds the query), or a static member.
                 var propInfo = memberExpr.Member as PropertyInfo;
                 if (propInfo != null)
-                    return (propInfo.GetValue(constExpr.Value) as IQueryable)?.Expression
+                    return (propInfo.GetValue(container) as IQueryable)?.Expression
                         ?? throw new InvalidOperationException($"Property {propInfo.Name} is not initialized or is not of type {typeof(IQueryable)}");
                 var fieldInfo = memberExpr.Member as FieldInfo;
                 if (fieldInfo != null)
-                    return (fieldInfo.GetValue(constExpr.Value) as IQueryable)?.Expression
+                    return (fieldInfo.GetValue(container) as IQueryable)?.Expression
                         ?? throw new InvalidOperationException($"Field {fieldInfo.Name} is not initialized or is not of type {typeof(IQueryable)}");
                 throw new InvalidOperationException($"Member {memberExpr.Member.Name} is not a property or field");
             }
@@ -62,8 +63,36 @@ namespace Atis.SqlExpressionEngine.Preprocessors
             }
 
             return updatedNode;
-        }        
-        
+        }
+
+        /// <summary>
+        ///     Reads the object that holds the query member: a non-null constant, a static member (no container,
+        ///     <paramref name="container"/> is <c>null</c>), or a chain of property / field reads that starts at one
+        ///     of those. Anything else (a lambda parameter, a method call) is not a captured value.
+        /// </summary>
+        private static bool TryGetContainer(Expression expression, out object container)
+        {
+            container = null;
+            switch (expression)
+            {
+                case null:
+                    // a static member
+                    return true;
+                case ConstantExpression constant:
+                    container = constant.Value;
+                    return container != null;
+                case MemberExpression member when member.Member is PropertyInfo || member.Member is FieldInfo:
+                    if (!TryGetContainer(member.Expression, out var parent))
+                        return false;
+                    container = member.Member is PropertyInfo property ? property.GetValue(parent) : ((FieldInfo)member.Member).GetValue(parent);
+                    if (container is null)
+                        throw new InvalidOperationException($"Member {member.Member.Name} is null, so the query it should hold cannot be read.");
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
 
         /// <inheritdoc />
         public void Initialize()

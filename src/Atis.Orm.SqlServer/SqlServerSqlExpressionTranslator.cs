@@ -51,6 +51,23 @@ namespace Atis.Orm.SqlServer
         protected override string GetFalseLiteral() => "cast(0 as bit)";
 
         /// <summary>
+        ///     The engine's neutral type names are not SQL Server names: <c>NonUnicodeString</c> (used by
+        ///     <c>ToString()</c> and by a string plus a number) is <c>varchar</c>. Any other name is written as it is.
+        /// </summary>
+        protected override string TranslateDataTypeName(string dbType)
+        {
+            switch (dbType)
+            {
+                case SqlDataTypeNames.NonUnicodeString:
+                    return "varchar";
+                case SqlDataTypeNames.Date:
+                    return "date";
+                default:
+                    return dbType;
+            }
+        }
+
+        /// <summary>
         ///     SQL Server runs <c>ROWS</c> with any bound, but <c>RANGE</c> only with UNBOUNDED and CURRENT ROW. It rejects
         ///     <c>RANGE 3 PRECEDING</c> at run time with a message that does not name the cause, so it is refused here.
         /// </summary>

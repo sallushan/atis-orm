@@ -206,7 +206,15 @@ namespace Atis.Orm.Services
                 case ExpressionType.MemberAccess:
                     {
                         var member = (MemberExpression)node;
-                        if (member.Expression is ConstantExpression && (member.Member is PropertyInfo || member.Member is FieldInfo))
+                        if (QueryVariableReader.TryRead(member, out var heldQuery))
+                        {
+                            // A captured query is replaced by its own expression before translation, so what it
+                            // holds is part of the shape: `q` holding all rows and `q` holding a filter are two
+                            // compiled queries. The variables inside it are rebound like any other.
+                            this.sb.Append('Q');
+                            this.Write(heldQuery.Expression);
+                        }
+                        else if (member.Expression is ConstantExpression && (member.Member is PropertyInfo || member.Member is FieldInfo))
                         {
                             // A captured variable: who it is, never what it holds. The container's type is part of
                             // the identity because values are rebound by it on a cache hit

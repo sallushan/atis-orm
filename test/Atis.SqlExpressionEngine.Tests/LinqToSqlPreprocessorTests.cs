@@ -988,7 +988,7 @@ public class LinqToSqlPreprocessorTests
         Assert.Same(holder.QueryProperty!.Expression, result);
     }
 
-    [Fact(Skip = "Finding: only 'constant.Member' is replaced. A query held one member deeper (closure.holder.Query, which is how a captured 'dbc.Customers' is written) comes back unchanged. Check how the ORM copes before treating this as a bug.")]
+    [Fact]
     public void QueryVariable_QueryHeldByAMemberOfACapturedObject_IsReplacedByTheQueriesOwnExpression()
     {
         var holder = new QueryHolder { QueryProperty = Employees() };
@@ -997,6 +997,25 @@ public class LinqToSqlPreprocessorTests
         var result = Run(new QueryVariableReplacementPreprocessor(), tested.Body);
 
         Assert.Same(holder.QueryProperty!.Expression, result);
+    }
+
+    [Fact]
+    public void QueryVariable_AQueryReadThroughANullObject_ThrowsAndNamesTheNullMember()
+    {
+        QueryHolder? holder = null;
+        Expression<Func<IQueryable<Employee>>> tested = () => holder!.QueryProperty!;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => Run(new QueryVariableReplacementPreprocessor(), tested.Body));
+
+        Assert.Equal("Member holder is null, so the query it should hold cannot be read.", exception.Message);
+    }
+
+    [Fact]
+    public void QueryVariable_AQueryReadFromALambdaParameter_IsLeftAlone()
+    {
+        Expression<Func<QueryHolder, IQueryable<Employee>>> tested = h => h.QueryProperty!;
+
+        Assert.Same(tested.Body, Run(new QueryVariableReplacementPreprocessor(), tested.Body));
     }
 
     [Fact]
@@ -1291,13 +1310,15 @@ public class LinqToSqlPreprocessorTests
         Assert.Contains("returning null", exception.Message);
     }
 
-    [Fact(Skip = "Finding: a specification variable that is null throws NullReferenceException from specification.GetType() instead of the 'must implement IExpressionSpecification' InvalidOperationException.")]
+    [Fact]
     public void Specification_NullSpecificationVariable_ThrowsAClearError()
     {
         AdultSpec? specification = null;
         Expression<Func<Employee, bool>> tested = e => specification!.IsSatisfiedBy(e);
 
-        Assert.Throws<InvalidOperationException>(() => Run(SpecificationPreprocessor(), tested.Body));
+        var exception = Assert.Throws<InvalidOperationException>(() => Run(SpecificationPreprocessor(), tested.Body));
+
+        Assert.Equal($"The specification instance of type '{typeof(AdultSpec)}' is null. Assign a specification object before using it in a query.", exception.Message);
     }
 
     [Fact]

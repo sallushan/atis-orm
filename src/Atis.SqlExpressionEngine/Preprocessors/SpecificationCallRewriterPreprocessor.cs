@@ -126,6 +126,8 @@ namespace Atis.SqlExpressionEngine.Preprocessors
                         throw new InvalidOperationException($"System was trying to get the specification instance of type '{methodCallExpr.Object.Type}' by assuming MethodCallExpression.Object is a Constant Value. Make sure that specification instance is a constant expression available in execution context, e.g. `var s = new EntitySpecification(); Expression<Func<Entity, bool>> expr = e => s.IsSatisfiedBy(e)`.", ex);
                     }
                 }
+                if (specification is null)
+                    throw new InvalidOperationException($"The specification instance of type '{methodCallExpr.Object.Type}' is null. Assign a specification object before using it in a query.");
                 IExpressionSpecification typedSpecification = specification as IExpressionSpecification
                                                                 ??
                                                                 throw new InvalidOperationException($"Specification class '{specification.GetType()}' must implement '{nameof(IExpressionSpecification)}' interface.");
