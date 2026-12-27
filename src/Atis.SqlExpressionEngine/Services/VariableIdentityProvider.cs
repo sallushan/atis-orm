@@ -25,9 +25,12 @@ namespace Atis.SqlExpressionEngine.Services
             {
                 var parts = new List<string>();
                 Expression current = member;
+                // The member nearest the root: for a static chain (A.Current.Name) this is the static one (Current).
+                MemberExpression first = member;
                 while (current is MemberExpression m)
                 {
                     parts.Add(m.Member.Name);
+                    first = m;
                     current = m.Expression;
                 }
                 parts.Reverse();
@@ -40,8 +43,9 @@ namespace Atis.SqlExpressionEngine.Services
                 }
                 else if (current == null)
                 {
-                    // Static member access (no container instance).
-                    root = member.Member.DeclaringType?.FullName ?? "static";
+                    // Static member access (no container instance). Root at the type that owns the STATIC
+                    // member, not the last one: A.Current.Name and B.Current.Name must not share an identity.
+                    root = first.Member.DeclaringType?.FullName ?? "static";
                 }
                 else
                 {

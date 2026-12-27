@@ -19,12 +19,20 @@ namespace Atis.SqlExpressionEngine.Services
             this.maxIterations = maxIterations;
         }
 
+        /// <summary>
+        ///     Runs every postprocessor again and again until a whole pass changes nothing.
+        /// </summary>
+        /// <remarks>
+        ///     <c>maxIterations</c> is the number of passes allowed, the last quiet pass included: with 3,
+        ///     two changing passes and a third that changes nothing succeed. The limit is only hit when a pass
+        ///     still changed the expression and no pass is left to confirm that it settled.
+        /// </remarks>
         public SqlExpression Postprocess(SqlExpression sqlExpression)
         {
             bool expressionChanged;
             int iterations = 0;
 
-            do
+            while (true)
             {
                 expressionChanged = false;
 
@@ -42,14 +50,17 @@ namespace Atis.SqlExpressionEngine.Services
 
                 iterations++;
 
+                // Check "settled" first: a quiet pass is the success case, even when it is the last one allowed.
+                if (!expressionChanged)
+                {
+                    return sqlExpression;
+                }
+
                 if (iterations >= this.maxIterations)
                 {
                     throw new PostprocessingThresholdExceededException(this.maxIterations);
                 }
-
-            } while (expressionChanged);
-
-            return sqlExpression;
+            }
         }
     }
 }

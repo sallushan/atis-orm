@@ -34,7 +34,8 @@ namespace Atis.SqlExpressionEngine.Services
         {
             if (type is null)
                 throw new ArgumentNullException(nameof(type));
-            var properties = type.GetProperties();
+            // Instance properties only: a static property belongs to the type, not to a row, so it is no column.
+            var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
             return new EntityMetadata(
                 clrType: type,
                 table: new SqlTable(type.Name),

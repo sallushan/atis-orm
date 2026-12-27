@@ -393,7 +393,11 @@ namespace Atis.SqlExpressionEngine
                     source.Expression, Expression.Quote(recursiveMember)));
         }
 
-        public static IQueryable<TKey> OrderByDesc<TSource, TKey>(this IQueryable<TSource> source, Expression<Func<TSource, TKey>> keySelector)
+        /// <summary>
+        ///     Sorts the rows by the key, largest first. Same as <c>OrderByDescending</c>; the result is still a
+        ///     query of the source rows, so <c>.OrderByDesc(b =&gt; b.Year).Take(1)</c> gives one row.
+        /// </summary>
+        public static IQueryable<TSource> OrderByDesc<TSource, TKey>(this IQueryable<TSource> source, Expression<Func<TSource, TKey>> keySelector)
         {
             // this method is for backward compatibility
             if (source is null)
@@ -406,10 +410,10 @@ namespace Atis.SqlExpressionEngine
                 throw new ArgumentNullException(nameof(keySelector));
             }
 
-            return source.Provider.CreateQuery<TKey>(
+            return source.Provider.CreateQuery<TSource>(
                 Expression.Call(
                     null,
-                    new Func<IQueryable<TSource>, Expression<Func<TSource, TKey>>, IQueryable<TKey>>(OrderByDesc).Method,
+                    new Func<IQueryable<TSource>, Expression<Func<TSource, TKey>>, IQueryable<TSource>>(OrderByDesc).Method,
                     source.Expression, Expression.Quote(keySelector)));
         }
 
