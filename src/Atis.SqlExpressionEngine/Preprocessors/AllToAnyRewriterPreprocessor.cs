@@ -11,6 +11,14 @@ namespace Atis.SqlExpressionEngine.Preprocessors
     ///         Rewrites all calls to `.All(...)` into `!Any(...)` with a negated predicate.
     ///         That is: `x.All(p => condition)` becomes `!x.Any(p => !condition)`
     ///     </para>
+    ///     <para>
+    ///         In SQL a condition over a NULL is neither true nor false, and <c>NOT</c> of it is not true either, so
+    ///         <c>NOT EXISTS (... WHERE NOT condition)</c> would skip a row whose condition is NULL and report
+    ///         <c>All</c> as true. In C# such a row fails (<c>null &gt; 0</c> is false). When the condition reads a
+    ///         value that can be NULL, the failing rows are written as <c>condition ? false : true</c> instead
+    ///         (<c>CASE WHEN condition THEN 0 ELSE 1 END</c>): a NULL condition goes to the ELSE and counts as failing.
+    ///         Otherwise the plain <c>!condition</c> is kept, which an index can serve.
+    ///     </para>
     /// </summary>
     public class AllToAnyRewriterPreprocessor : ExpressionVisitor, IExpressionPreprocessor
     {
@@ -50,8 +58,10 @@ namespace Atis.SqlExpressionEngine.Preprocessors
                 if (predicate != null &&
                     (visitedCall.Method.DeclaringType != typeof(Enumerable) || ReadsALambdaParameter(source)))
                 {
-                    // Invert predicate body
-                    var notBody = Expression.Not(predicate.Body);
+                    // Invert predicate body: rows where the condition is not true
+                    var notBody = ReadsAValueThatCanBeNull(predicate.Body)
+                        ? (Expression)Expression.Condition(predicate.Body, Expression.Constant(false), Expression.Constant(true))
+                        : Expression.Not(predicate.Body);
                     var invertedPredicate = Expression.Lambda(notBody, predicate.Parameters);
 
                     // Get correct generic method
@@ -68,6 +78,45 @@ namespace Atis.SqlExpressionEngine.Preprocessors
 
 
             return visited;
+        }
+
+        // Decided by types only (the shape), never by values. A member of a nullable or reference type (string,
+        // a navigation, whose LEFT JOIN can give NULLs) can be NULL in SQL.
+        private static bool ReadsAValueThatCanBeNull(Expression expression)
+        {
+            var finder = new NullableMemberFinder();
+            finder.Visit(expression);
+            return finder.Found;
+        }
+
+        // a captured query or list, or a collection navigation, is a row source, not a value; string and byte[] are
+        // sequences too, but they are column values
+        private static bool CanBeNull(Type type)
+            => Nullable.GetUnderlyingType(type) != null ||
+               type == typeof(string) ||
+               type == typeof(byte[]) ||
+               (!type.IsValueType && !typeof(System.Collections.IEnumerable).IsAssignableFrom(type));
+
+        private sealed class NullableMemberFinder : ExpressionVisitor
+        {
+            public bool Found { get; private set; }
+
+            public override Expression Visit(Expression node)
+            {
+                if (this.Found)
+                    return node;
+                return base.Visit(node);
+            }
+
+            protected override Expression VisitMember(MemberExpression node)
+            {
+                if (CanBeNull(node.Type))
+                {
+                    this.Found = true;
+                    return node;
+                }
+                return base.VisitMember(node);
+            }
         }
 
         private static bool ReadsALambdaParameter(Expression expression)
