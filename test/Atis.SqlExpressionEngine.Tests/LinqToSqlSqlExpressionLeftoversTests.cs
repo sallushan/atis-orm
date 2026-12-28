@@ -557,6 +557,21 @@ public class LinqToSqlSqlExpressionLeftoversTests
     }
 
     [Fact]
+    public void Convert_ARecursiveMemberThatReadsTheOuterRowWithAnAnchorThatDoesNot_IsRefused()
+    {
+        // The anchor does not read the outer row, so nothing linked the CTE to it: the CTE held the chains of
+        // every outer row together and each row got the same answer. Refused like the shape above.
+        var query = Employees().Where(e => Provider.DataSet<Employee>().Where(x => x.Id == 1)
+            .Select(x => new Row { Id = x.Id, DepartmentId = x.DepartmentId })
+            .RecursiveUnion(previous => previous.Where(r => r.Id < e.Id).Select(r => new Row { Id = r.Id + 1, DepartmentId = r.DepartmentId }))
+            .Any(r => r.Id == 5));
+
+        var exception = Assert.Throws<NotSupportedException>(() => Convert(query));
+
+        Assert.Equal("A recursive member that reads the outer row is not supported. Only the anchor (the query before RecursiveUnion) may read the outer row.", exception.Message);
+    }
+
+    [Fact]
     public void Convert_WhereWithARecursiveSubQueryReadingTheOuterRow_CarriesTheOuterValueThroughTheCte()
     {
         var result = Convert(Employees().Where(e => Provider.DataSet<Employee>().Where(x => x.DepartmentId == e.DepartmentId)

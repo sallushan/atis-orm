@@ -29,13 +29,13 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         [TestInitialize]
         public void EnsureDatabase() => new TestDatabaseSetup(ServerConnectionString).Setup();
 
-        private static int Seed(OrmDbContext db, string firstName, int? managerId = null)
+        private static int Seed(OrmDbContext db, string firstName, int? managerId = null, decimal salary = 1m)
         {
             var rows = db.InsertEntity<TestEntities.Employee>()
                          .Value(x => x.FirstName, () => firstName)
                          .Value(x => x.LastName, () => Marker)
                          .Value(x => x.Email, () => firstName.ToLower() + "@correlatedrecursive.test")
-                         .Value(x => x.Salary, () => 1m)
+                         .Value(x => x.Salary, () => salary)
                          .Value(x => x.ManagerId, () => managerId)
                          .Output(x => x.EmployeeId)
                          .ExecuteDictionary();
@@ -104,6 +104,39 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 
                 // Before the fix every row was kept, because some chain has Cid.
                 CollectionAssert.AreEqual(new[] { "Ann", "Bob" }, rows);
+            });
+        }
+
+        [TestMethod]
+        public void A_recursive_member_that_reads_the_outer_row_is_refused_when_the_anchor_does_not()
+        {
+            var db = new OrmDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                // Ann -> Bob -> Cid and Ann -> Dee; the chain starts at Ann for every row and keeps only the people
+                // paid no more than the outer row. Each row should get its own count (Ann 4, Bob 3, Cid 1, Dee 4),
+                // but before the fix the chains of all rows were counted together, so every row got 18.
+                var ann = Seed(db, "Ann", salary: 50);
+                var bob = Seed(db, "Bob", ann, salary: 20);
+                Seed(db, "Cid", bob, salary: 10);
+                Seed(db, "Dee", ann, salary: 30);
+
+                var employees = db.CreateQuery<TestEntities.Employee>();
+                var query = employees
+                              .Where(m => m.LastName == Marker)
+                              .Select(m => new
+                              {
+                                  m.FirstName,
+                                  Below = employees.Where(x => x.EmployeeId == ann)
+                                                   .RecursiveUnion(previous => from s in employees
+                                                                               join p in previous on s.ManagerId equals p.EmployeeId
+                                                                               where s.Salary <= m.Salary
+                                                                               select s)
+                                                   .Count()
+                              });
+
+                var exception = Assert.Throws<NotSupportedException>(() => query.ToList());
+                Assert.AreEqual("A recursive member that reads the outer row is not supported. Only the anchor (the query before RecursiveUnion) may read the outer row.", exception.Message);
             });
         }
     }
