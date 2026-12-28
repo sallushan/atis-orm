@@ -293,7 +293,7 @@ with cte_1 as
 
                     };
             string expectedResult = @"
-    with cte_1 as
+	with cte_1 as
 	(
 		select a_2.RowId as RowId, a_2.EmployeeId as EmployeeId, a_2.Degree as Degree, a_2.University as University, NavEmployee_3.RowId as RowId_1, NavEmployee_3.EmployeeId as EmployeeId_1, NavEmployee_3.Name as Name, NavEmployee_3.Department as Department, NavEmployee_3.ManagerId as ManagerId
 		from EmployeeDegree as a_2
@@ -301,12 +301,12 @@ with cte_1 as
 		where (a_2.EmployeeId = '123')
 	), cte_4 as
 	(
-		select a_5.RowId as RowId, a_5.EmployeeId as EmployeeId, a_5.Name as Name, a_5.Department as Department, a_5.ManagerId as ManagerId
+		select a_5.RowId as RowId, a_5.EmployeeId as EmployeeId, a_5.Name as Name, a_5.Department as Department, a_5.ManagerId as ManagerId, a_6.EmployeeId_1 as OuterKey1
 		from Employee as a_5
 				cross join cte_1 as a_6
 		where (a_5.EmployeeId = a_6.EmployeeId_1)
 		union all
-		select a_7.RowId as RowId, a_7.EmployeeId as EmployeeId, a_7.Name as Name, a_7.Department as Department, a_7.ManagerId as ManagerId
+		select a_7.RowId as RowId, a_7.EmployeeId as EmployeeId, a_7.Name as Name, a_7.Department as Department, a_7.ManagerId as ManagerId, a_8.OuterKey1 as OuterKey1
 		from Employee as a_7
 				inner join cte_4 as a_8 on (a_7.EmployeeId = a_8.ManagerId)
 	)
@@ -314,6 +314,7 @@ with cte_1 as
 			select top (1) a_9.ManagerId as Col1
 			from cte_4 as a_9
 			where (a_9.Name like 'A' + '%')
+				 and (a_9.OuterKey1 = a_6.EmployeeId_1)
 		) as FirstManagerStartsWithA
 	from cte_1 as a_6
 ";
@@ -338,25 +339,26 @@ with cte_1 as
 
 
             string expectedResult = @"
-    with cte_1 as
+	with cte_1 as
 	(
 		select a_2.RowId as RowId, a_2.EmployeeId as EmployeeId, a_2.Name as Name, a_2.Department as Department, a_2.ManagerId as ManagerId
 		from Employee as a_2
 		where (a_2.EmployeeId = '123')
 	), cte_3 as
 	(
-		select a_4.RowId as RowId, a_4.EmployeeId as EmployeeId, a_4.Name as Name, a_4.Department as Department, a_4.ManagerId as ManagerId
+		select a_4.RowId as RowId, a_4.EmployeeId as EmployeeId, a_4.Name as Name, a_4.Department as Department, a_4.ManagerId as ManagerId, a_5.EmployeeId as OuterKey1
 		from Employee as a_4
 				cross join cte_1 as a_5
 		where (a_4.ManagerId = a_5.EmployeeId)
 		union all
-		select NavSubOrdinates_7.RowId as RowId, NavSubOrdinates_7.EmployeeId as EmployeeId, NavSubOrdinates_7.Name as Name, NavSubOrdinates_7.Department as Department, NavSubOrdinates_7.ManagerId as ManagerId
+		select NavSubOrdinates_7.RowId as RowId, NavSubOrdinates_7.EmployeeId as EmployeeId, NavSubOrdinates_7.Name as Name, NavSubOrdinates_7.Department as Department, NavSubOrdinates_7.ManagerId as ManagerId, a_6.OuterKey1 as OuterKey1
 		from cte_3 as a_6
 				inner join Employee as NavSubOrdinates_7 on (a_6.EmployeeId = NavSubOrdinates_7.ManagerId)
 	)
 	select a_5.EmployeeId as ManagerId, a_5.Name as ManagerName, (
 			select Count(1) as Col1
 			from cte_3 as a_8
+			where (a_8.OuterKey1 = a_5.EmployeeId)
 		) as NestedCount
 	from cte_1 as a_5
 ";
@@ -378,19 +380,19 @@ with cte_1 as
 
 
             string expectedResult = @"
-    with cte_1 as
+	with cte_1 as
 	(
 		select a_2.RowId as RowId, a_2.EmployeeId as EmployeeId, a_2.Name as Name, a_2.Department as Department, a_2.ManagerId as ManagerId
 		from Employee as a_2
 		where (a_2.EmployeeId = '123')
 	), cte_3 as
 	(
-		select a_4.RowId as RowId, a_4.EmployeeId as EmployeeId, a_4.Name as Name, a_4.Department as Department, a_4.ManagerId as ManagerId
+		select a_4.RowId as RowId, a_4.EmployeeId as EmployeeId, a_4.Name as Name, a_4.Department as Department, a_4.ManagerId as ManagerId, a_5.EmployeeId as OuterKey1
 		from Employee as a_4
 				cross join cte_1 as a_5
 		where (a_5.EmployeeId = a_4.ManagerId)
 		union all
-		select NavSubOrdinates_7.RowId as RowId, NavSubOrdinates_7.EmployeeId as EmployeeId, NavSubOrdinates_7.Name as Name, NavSubOrdinates_7.Department as Department, NavSubOrdinates_7.ManagerId as ManagerId
+		select NavSubOrdinates_7.RowId as RowId, NavSubOrdinates_7.EmployeeId as EmployeeId, NavSubOrdinates_7.Name as Name, NavSubOrdinates_7.Department as Department, NavSubOrdinates_7.ManagerId as ManagerId, a_6.OuterKey1 as OuterKey1
 		from cte_3 as a_6
 				inner join Employee as NavSubOrdinates_7 on (a_6.EmployeeId = NavSubOrdinates_7.ManagerId)
 	)
@@ -399,6 +401,7 @@ with cte_1 as
 			from (
 					select a_8.EmployeeId as EmployeeId, a_8.ManagerId as ImmediateManagerId, a_5.EmployeeId as TopManagerId
 					from cte_3 as a_8
+					where (a_8.OuterKey1 = a_5.EmployeeId)
 				) as a_9
 					inner join Employee as NavEmployee_10 on (NavEmployee_10.EmployeeId = a_9.EmployeeId)
 			where (a_9.TopManagerId = a_9.TopManagerId)
@@ -467,6 +470,76 @@ with cte_1 as
 			cross join cte_1 as a_6
 ";
             Test("Recursive In From Method Test", q.Expression, expectedResult);
+        }
+
+        [TestMethod]
+        public void Recursive_months_same_table_in_union_query_test()
+        {
+            var employees = new Queryable<TestEntities.Employee>(new QueryProvider());
+            var query = employees.Select(x => new { x.EmployeeId, Month = x.HireDate.Value, End = x.ModifiedDate.Value })
+                                .RecursiveUnion(anchor => anchor
+                                                            .Where(x => x.Month.AddMonths(1) < x.End)
+                                                            .Select(x => new { x.EmployeeId, Month = x.Month.AddMonths(1), End = x.End }))
+                                .Select(x => new { x.EmployeeId, x.Month, x.End });
+            ;
+            string expectedResult = @"
+with cte_1 as
+(
+	select a_2.EmployeeId as EmployeeId, a_2.HireDate as Month, a_2.ModifiedDate as End
+	from Employee as a_2
+	union all
+	select a_3.EmployeeId as EmployeeId, dateAdd(Month, 1, a_3.Month) as Month, a_3.End as End
+	from cte_1 as a_3
+	where (dateAdd(Month, 1, a_3.Month) < a_3.End)
+)
+select a_4.EmployeeId as EmployeeId, a_4.Month as Month, a_4.End as End
+from cte_1 as a_4
+";
+            Test("Recursive Months Same Table In Union Query Test", query.Expression, expectedResult);
+        }
+
+        [TestMethod]
+        public void Recursive_months_same_table_in_union_query_count_test()
+        {
+            var employees = new Queryable<TestEntities.Employee>(new QueryProvider());
+            var query = employees.Select(p => new
+            {
+                p.FirstName,
+                Months = employees
+                                .Where(x => x.EmployeeId == p.EmployeeId)
+                                .Select(x => new { x.EmployeeId, Month = x.HireDate.Value, End = x.ModifiedDate.Value })
+                                .RecursiveUnion(anchor => anchor
+                                                            .Where(x => x.Month.AddMonths(1) < x.End)
+                                                            .Select(x => new { x.EmployeeId, Month = x.Month.AddMonths(1), End = x.End }))
+                                .Count()
+            })
+            ;
+            // The anchor reads the outer row (p.EmployeeId), so the outer value is carried through the CTE as
+            // OuterKey1 and the count reads only the current employee's chain.
+            string expectedResult = @"
+with cte_1 as
+(
+	select a_2.EmployeeId as EmployeeId, a_2.FirstName as FirstName, a_2.LastName as LastName, a_2.Email as Email, a_2.HireDate as HireDate, a_2.Salary as Salary, a_2.DepartmentId as DepartmentId, a_2.ManagerId as ManagerId, a_2.IsActive as IsActive, a_2.CreatedDate as CreatedDate, a_2.ModifiedDate as ModifiedDate
+	from Employee as a_2
+), cte_3 as
+(
+	select a_4.EmployeeId as EmployeeId, a_4.HireDate as Month, a_4.ModifiedDate as End, a_5.EmployeeId as OuterKey1
+	from Employee as a_4
+			cross join cte_1 as a_5
+	where (a_4.EmployeeId = a_5.EmployeeId)
+	union all
+	select a_6.EmployeeId as EmployeeId, dateAdd(Month, 1, a_6.Month) as Month, a_6.End as End, a_6.OuterKey1 as OuterKey1
+	from cte_3 as a_6
+	where (dateAdd(Month, 1, a_6.Month) < a_6.End)
+)
+select a_5.FirstName as FirstName, (
+		select Count(1) as Col1
+		from cte_3 as a_7
+		where (a_7.OuterKey1 = a_5.EmployeeId)
+	) as Months
+from cte_1 as a_5
+";
+            Test("Recursive Months Same Table In Union Query count Test", query.Expression, expectedResult);
         }
     }
 }

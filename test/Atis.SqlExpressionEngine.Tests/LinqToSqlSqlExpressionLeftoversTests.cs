@@ -543,12 +543,43 @@ public class LinqToSqlSqlExpressionLeftoversTests
         Assert.Equal(outerCte.CteAlias, Assert.IsType<SqlCteReferenceExpression>(join.QuerySource).CteAlias);
     }
 
-    [Fact(Skip = "Finding: the recursive sub-query loses its link to the outer row; EXISTS reads the CTE with no outer column.")]
+    [Fact]
+    public void Convert_ARecursiveMemberThatReadsTheOuterRow_IsRefused()
+    {
+        var query = Employees().Where(e => Provider.DataSet<Employee>().Where(x => x.DepartmentId == e.DepartmentId)
+            .Select(x => new Row { Id = x.Id, DepartmentId = x.DepartmentId })
+            .RecursiveUnion(previous => previous.Where(r => r.Id < e.Id).Select(r => new Row { Id = r.Id + 1, DepartmentId = r.DepartmentId }))
+            .Any(r => r.Id == 5));
+
+        var exception = Assert.Throws<NotSupportedException>(() => Convert(query));
+
+        Assert.Equal("A recursive member that reads the outer row is not supported. Only the anchor (the query before RecursiveUnion) may read the outer row.", exception.Message);
+    }
+
+    [Fact]
+    public void Convert_WhereWithARecursiveSubQueryReadingTheOuterRow_CarriesTheOuterValueThroughTheCte()
+    {
+        var result = Convert(Employees().Where(e => Provider.DataSet<Employee>().Where(x => x.DepartmentId == e.DepartmentId)
+            .Select(x => new Row { Id = x.Id, DepartmentId = x.DepartmentId })
+            .RecursiveUnion(previous => previous.Select(r => new Row { Id = r.Id + 1, DepartmentId = r.DepartmentId }))
+            .Any(r => r.Id == 5)));
+
+        var unions = Assert.IsType<SqlUnionQueryExpression>(result.CteDataSources[1].CteBody).Unions;
+        var anchorKey = Assert.Single(unions[0].DerivedTable.SelectColumnCollection.SelectColumns, x => x.Alias == "OuterKey1");
+        Assert.True(anchorKey.HelperColumn);
+        var outerValue = Assert.IsType<SqlDataSourceColumnExpression>(anchorKey.ColumnExpression);
+        Assert.Equal((result.FromSource.Alias, "DepartmentId"), (outerValue.DataSourceAlias, outerValue.ColumnName));
+        var member = unions[1].DerivedTable;
+        var passedOn = Assert.IsType<SqlDataSourceColumnExpression>(Assert.Single(member.SelectColumnCollection.SelectColumns, x => x.Alias == "OuterKey1").ColumnExpression);
+        Assert.Equal((member.FromSource.Alias, "OuterKey1"), (passedOn.DataSourceAlias, passedOn.ColumnName));
+    }
+
+    [Fact]
     public void Convert_WhereWithARecursiveSubQueryReadingTheOuterRow_KeepsTheExistsLinkedToTheOuterRow()
     {
-        // FINDING (not fixed): for each employee e the LINQ asks whether the chain started from e's department contains
-        // Id 5. The SQL starts the chain from the department of every employee (anchor cross joins the outer CTE) and the
-        // EXISTS reads the CTE with only 'Id = 5', so every row gets the same answer.
+        // For each employee e the LINQ asks whether the chain started from e's department contains Id 5. The anchor cross
+        // joins the outer CTE, so the CTE holds the chains of every employee. It used to be read with only 'Id = 5', so
+        // every row got the same answer. The outer value is now carried as a hidden OuterKey column and matched here.
         var result = Convert(Employees().Where(e => Provider.DataSet<Employee>().Where(x => x.DepartmentId == e.DepartmentId)
             .Select(x => new Row { Id = x.Id, DepartmentId = x.DepartmentId })
             .RecursiveUnion(previous => previous.Select(r => new Row { Id = r.Id + 1, DepartmentId = r.DepartmentId }))

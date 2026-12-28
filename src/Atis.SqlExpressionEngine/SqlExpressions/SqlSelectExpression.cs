@@ -1211,12 +1211,128 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                             extractedCteDataSources[i] = new SqlAliasedCteSourceExpression(querySourceUpdated, extractedCteDataSources[i].CteAlias);
                         }
                     }
+
+                    var outerAlias = this.dataSources.Single(x => x.QuerySource == fromSource).Alias;
+                    sqlExpressions = this.LinkRecursiveCtesToTheOuterRow(extractedCteDataSources, sqlExpressions, outerAlias);
                 }
 
                 this.cteDataSources.AddRange(extractedCteDataSources.Select(x => new CteDataSource(x.CteBody, x.CteAlias)));
             }
 
             return sqlExpressions;
+        }
+
+        /// <summary>
+        ///     Prefix of the hidden columns that carry the outer row's values through a recursive CTE.
+        /// </summary>
+        internal const string OuterKeyColumnPrefix = "OuterKey";
+
+        /// <summary>
+        ///     <para>
+        ///         A recursive sub-query whose anchor reads the outer row (<c>e =&gt; ...Where(x =&gt; x.DepartmentId ==
+        ///         e.DepartmentId).RecursiveUnion(...)</c>) is one chain per outer row. A CTE cannot read the outer row,
+        ///         so the outer query was moved into a CTE of its own that the anchor cross joins: the CTE now holds the
+        ///         chains of <b>all</b> outer rows together.
+        ///     </para>
+        ///     <para>
+        ///         To tell them apart, every outer column the anchor reads is selected again as a hidden
+        ///         <c>OuterKey</c> column, each recursive member passes it on unchanged, and every read of the CTE
+        ///         in <paramref name="sqlExpressions"/> keeps only the rows whose <c>OuterKey</c> values are the
+        ///         current outer row's. Outer rows with the same values share a chain, which is right, because the
+        ///         anchor only depends on those values.
+        ///     </para>
+        /// </summary>
+        private SqlExpression[] LinkRecursiveCtesToTheOuterRow(List<SqlAliasedCteSourceExpression> ctes, SqlExpression[] sqlExpressions, Guid outerAlias)
+        {
+            var outerColumnsByCte = new Dictionary<Guid, SqlDataSourceColumnExpression[]>();
+            var outerAliasSet = new HashSet<Guid> { outerAlias };
+            for (var i = 0; i < ctes.Count; i++)
+            {
+                if (!(ctes[i].CteBody is SqlUnionQueryExpression union) || union.Unions.Count < 2)
+                    continue;
+
+                var anchor = union.Unions[0].DerivedTable;
+                var outerColumns = DataSourceColumnUsageExtractor.FindDataSources(outerAliasSet).In(anchor)
+                                        .ExtractDataSourceColumnExpressions().Distinct().ToArray();
+                if (outerColumns.Length == 0)
+                    continue;
+
+                var unionItems = new List<UnionItem> { new UnionItem(AddOuterKeyColumns(anchor, k => outerColumns[k], outerColumns.Length), union.Unions[0].UnionType) };
+                for (var u = 1; u < union.Unions.Count; u++)
+                {
+                    var member = union.Unions[u].DerivedTable;
+                    if (DataSourceColumnUsageExtractor.FindDataSources(outerAliasSet).In(member).ExtractDataSourceColumnExpressions().Count > 0)
+                        throw new NotSupportedException("A recursive member that reads the outer row is not supported. Only the anchor (the query before RecursiveUnion) may read the outer row.");
+                    // the previous rows: the FROM or a join of the recursive member, whichever reads the CTE itself
+                    var cteAlias = ctes[i].CteAlias;
+                    var previous = new SqlAliasedDataSourceExpression[] { member.FromSource }.Concat(member.Joins)
+                                    .FirstOrDefault(x => x.QuerySource is SqlCteReferenceExpression reference && reference.CteAlias == cteAlias)
+                                    ?? throw new NotSupportedException("A recursive sub-query that reads the outer row needs a recursive member that reads the previous rows directly, in its FROM or in a join, e.g. 'previous => previous.Select(...)' or 'previous => employees.InnerJoin(previous, ...)'.");
+                    unionItems.Add(new UnionItem(AddOuterKeyColumns(member, k => new SqlDataSourceColumnExpression(previous.Alias, OuterKeyColumnPrefix + (k + 1)), outerColumns.Length), union.Unions[u].UnionType));
+                }
+
+                ctes[i] = new SqlAliasedCteSourceExpression(union.Update(unionItems), ctes[i].CteAlias);
+                outerColumnsByCte.Add(ctes[i].CteAlias, outerColumns);
+            }
+
+            if (outerColumnsByCte.Count == 0)
+                return sqlExpressions;
+
+            var linker = new RecursiveCteReadLinker(outerColumnsByCte, this.SqlFactory);
+            for (var i = 0; i < sqlExpressions.Length; i++)
+                sqlExpressions[i] = linker.Visit(sqlExpressions[i]);
+            return sqlExpressions;
+        }
+
+        private static SqlDerivedTableExpression AddOuterKeyColumns(SqlDerivedTableExpression query, Func<int, SqlExpression> valueOf, int count)
+        {
+            var columns = query.SelectColumnCollection.SelectColumns.ToList();
+            for (var k = 0; k < count; k++)
+                columns.Add(new SelectColumn(valueOf(k), OuterKeyColumnPrefix + (k + 1), scalarColumn: false, helperColumn: true));
+            return query.Update(query.CteDataSources, query.FromSource, query.Joins, query.WhereClause, query.GroupByClause,
+                                query.HavingClause, query.OrderByClause, new SqlSelectListExpression(columns));
+        }
+
+        /// <summary>
+        ///     Adds <c>cte.OuterKeyN = outerColumnN</c> to every query that reads one of the linked CTEs.
+        /// </summary>
+        private sealed class RecursiveCteReadLinker : SqlExpressionVisitor
+        {
+            private readonly IReadOnlyDictionary<Guid, SqlDataSourceColumnExpression[]> outerColumnsByCte;
+            private readonly ISqlExpressionFactory sqlFactory;
+
+            public RecursiveCteReadLinker(IReadOnlyDictionary<Guid, SqlDataSourceColumnExpression[]> outerColumnsByCte, ISqlExpressionFactory sqlFactory)
+            {
+                this.outerColumnsByCte = outerColumnsByCte;
+                this.sqlFactory = sqlFactory;
+            }
+
+            protected internal override SqlExpression VisitSqlDerivedTable(SqlDerivedTableExpression node)
+            {
+                var visited = base.VisitSqlDerivedTable(node);
+                if (!(visited is SqlDerivedTableExpression query))
+                    return visited;
+
+                foreach (var join in query.Joins)
+                {
+                    if (join.QuerySource is SqlCteReferenceExpression joined && this.outerColumnsByCte.ContainsKey(joined.CteAlias))
+                        throw new NotSupportedException("A recursive sub-query that reads the outer row cannot be joined directly; read it through a sub-query, e.g. with Any, Count or a Select.");
+                }
+
+                if (!(query.FromSource.QuerySource is SqlCteReferenceExpression reference) ||
+                    !this.outerColumnsByCte.TryGetValue(reference.CteAlias, out var outerColumns))
+                    return query;
+
+                var conditions = query.WhereClause?.FilterConditions.ToList() ?? new List<FilterCondition>();
+                for (var k = 0; k < outerColumns.Length; k++)
+                {
+                    var carried = new SqlDataSourceColumnExpression(query.FromSource.Alias, OuterKeyColumnPrefix + (k + 1));
+                    conditions.Add(new FilterCondition(this.sqlFactory.CreateBinary(carried, outerColumns[k], SqlExpressionType.Equal), useOrOperator: false));
+                }
+                var whereClause = query.WhereClause?.Update(conditions) ?? new SqlFilterClauseExpression(conditions, SqlExpressionType.WhereClause);
+                return query.Update(query.CteDataSources, query.FromSource, query.Joins, whereClause, query.GroupByClause,
+                                    query.HavingClause, query.OrderByClause, query.SelectColumnCollection);
+            }
         }
 
         private class CteReferenceAnalyzer : SqlExpressionVisitor
