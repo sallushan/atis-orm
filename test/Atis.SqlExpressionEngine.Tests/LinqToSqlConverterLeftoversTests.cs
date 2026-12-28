@@ -409,10 +409,10 @@ public class LinqToSqlConverterLeftoversTests
     [Fact]
     public void Convert_VariableCountInsideALambda_IsReadOnceAndKeptAsAPlainNumber()
     {
-        // Finding (to check in the ORM with a cache-hit test): written inside a lambda, Skip's count stays a
-        // captured variable, which becomes a parameter whose value the converter copies into RowOffset (an int).
-        // The cache key holds only the variable's identity, so a second run with another value could reuse the
-        // first value's SQL. The same holds for Take (Top) and Paging.
+        // Written inside a lambda, Skip's count stays a captured variable, which becomes a parameter whose value the
+        // converter copies into RowOffset (an int), so it is never rebound. The same holds for Take (Top) and Paging.
+        // The ORM's cache key therefore holds the value of such a count (ExpressionCacheKeyWriter), so each value
+        // gets its own SQL; the rows are checked on SQL Server in SubQueryPagingCountExecutionTests.
         var skip = 7;
         var provider = Provider;
         var query = Employees().Select(e => provider.DataSet<Department>().OrderBy(d => d.Id).Skip(skip).Count());
