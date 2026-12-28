@@ -137,11 +137,29 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
             return true;
         }
 
+        /// <summary>
+        ///     <para>
+        ///         Turns a grouped query back into the rows its groups were made from, e.g. when a group is read as a
+        ///         query (<c>g.Where(...).Count()</c>). Removes the GROUP BY and every clause written on the groups:
+        ///         HAVING, ORDER BY, TOP, DISTINCT, OFFSET and page size. They choose or order groups, not rows, so kept
+        ///         in the rows query they would be wrong: SQL Server refuses HAVING without GROUP BY and ORDER BY in a
+        ///         sub query, and TOP / OFFSET would cut the rows being read.
+        ///     </para>
+        ///     <para>
+        ///         The WHERE, the joins and the CTEs stay: they chose the rows before the grouping.
+        ///     </para>
+        /// </summary>
         public void RemoveGrouping()
         {
             if (this.HasProjectionApplied)
                 throw new InvalidOperationException($"Projection has been applied, cannot remove grouping.");
             this.GroupByClause = null;
+            this.havingClause.Clear();
+            this.orderByClause.Clear();
+            this.Top = null;
+            this.IsDistinct = false;
+            this.RowOffset = null;
+            this.RowsPerPage = null;
             this.AssertValidIfOutermost(nameof(RemoveGrouping));
         }
 
