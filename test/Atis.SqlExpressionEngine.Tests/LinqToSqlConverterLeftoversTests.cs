@@ -711,13 +711,15 @@ public class LinqToSqlConverterLeftoversTests
     }
 
     [Fact]
-    public void Convert_DateTimeMemberNoConverterKnows_FailsWithABareNotImplementedException()
+    public void Convert_DateTimeMemberNoConverterKnows_IsRefusedNamingTheMember()
     {
-        // Finding: a member with no converter of its own (DateTime.TimeOfDay here) reaches MemberExpressionConverter
-        // with a column as its parent, which ends in 'throw new NotImplementedException()' with no message.
+        // A member with no converter of its own (DateTime.TimeOfDay here) reaches MemberExpressionConverter with a
+        // column as its parent. It used to end in a bare NotImplementedException with no message.
         var query = Employees().Select(e => e.HiredOn.TimeOfDay);
 
-        Assert.Throws<NotImplementedException>(() => Convert(query));
+        var exception = Assert.Throws<NotSupportedException>(() => Convert(query));
+
+        Assert.Equal("The member 'DateTime.TimeOfDay' in 'e.HiredOn.TimeOfDay' cannot be translated to SQL.", exception.Message);
     }
 
     // ---- Binary operators ----
