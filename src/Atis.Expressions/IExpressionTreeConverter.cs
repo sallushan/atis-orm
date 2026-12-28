@@ -34,6 +34,12 @@ namespace Atis.Expressions
         /// <param name="convertedExpression">The converted expression, if overridden successfully.</param>
         /// <returns><c>true</c> if the conversion is overridden; otherwise, <c>false</c>.</returns>
         bool TryOverrideChildConversion(TSourceExpression node, out TDestinationExpression convertedExpression);
+
+        /// <summary>
+        /// Drops what a conversion that threw part way left behind (the converters it had started), so the next
+        /// conversion starts clean. Call it when a conversion fails and this instance will be used again.
+        /// </summary>
+        void Reset();
     }
 
 }

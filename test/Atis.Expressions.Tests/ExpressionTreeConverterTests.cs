@@ -79,6 +79,43 @@ namespace Atis.Expressions.Tests
         }
 
         [Fact]
+        public void Reset_AfterAConversionThatStoppedPartWay_EndsItsConvertersAndTheNextConversionHasNoParent()
+        {
+            var factory = new TestConverterFactory();
+            var treeConverter = new ExpressionTreeConverter<TestNode, string>(
+                new TestDependencyProvider(),
+                new[] { factory });
+            // a conversion that entered two nodes and then threw: nothing was popped
+            treeConverter.OnBeforeVisit(new TestNode("parent"));
+            treeConverter.OnBeforeVisit(new TestNode("child"));
+
+            treeConverter.Reset();
+            var next = new TestNode("next");
+            treeConverter.OnBeforeVisit(next);
+            var converted = treeConverter.Convert(next, Array.Empty<string>());
+
+            Assert.Equal(1, factory.CreatedConverters[0].AfterVisitCallCount);
+            Assert.Equal(1, factory.CreatedConverters[1].AfterVisitCallCount);
+            var nextConverter = factory.CreatedConverters[2];
+            Assert.Null(nextConverter.ParentConverter);
+            // no leftover parent wrapped it as its child ("[next]")
+            Assert.Equal("next", converted);
+        }
+
+        [Fact]
+        public void Reset_NothingStarted_DoesNothing()
+        {
+            var factory = new TestConverterFactory();
+            var treeConverter = new ExpressionTreeConverter<TestNode, string>(
+                new TestDependencyProvider(),
+                new[] { factory });
+
+            treeConverter.Reset();
+
+            Assert.Empty(factory.CreatedConverters);
+        }
+
+        [Fact]
         public void OnBeforeVisit_NoFactoryCanCreateConverter_ThrowsInvalidOperationException()
         {
             var factory = new TestConverterFactory

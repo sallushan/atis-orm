@@ -129,6 +129,32 @@ namespace Atis.Expressions
         /// </summary>
         protected virtual ExpressionConverterBase<TSourceExpression, TDestinationExpression> CurrentConverter => this.ConverterStack.Count > 0 ? this.ConverterStack.Peek() : null;
 
+        /// <inheritdoc />
+        /// <remarks>
+        ///     <para>
+        ///         A converter is pushed when its node is entered and popped when the node is converted. When a
+        ///         conversion throws, the converters between the root and the failing node stay on the stack, and the
+        ///         next conversion would take them as its parents (they get to create, override and transform its
+        ///         nodes). Each one gets its <c>OnAfterVisit</c>, as on a normal exit, so it can drop what it set up
+        ///         (e.g. its lambda parameter mappings).
+        ///     </para>
+        /// </remarks>
+        public virtual void Reset()
+        {
+            while (this.ConverterStack.Count > 0)
+            {
+                var converter = this.ConverterStack.Pop();
+                try
+                {
+                    converter.OnAfterVisit();
+                }
+                catch
+                {
+                    // cleanup of a conversion that already failed: the original exception is the one to report
+                }
+            }
+        }
+
 
         /// <inheritdoc />
         public virtual TDestinationExpression Convert(TSourceExpression sourceExpression, TDestinationExpression[] convertedChildren)

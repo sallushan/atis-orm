@@ -114,6 +114,10 @@ namespace Atis.Expressions.Tests
             public void OnBeforeVisit(TestNode sourceExpression)
                 => BeforeVisitOrder.Add(sourceExpression.Value);
 
+            public void Reset()
+            {
+            }
+
             public bool TryOverrideChildConversion(
                 TestNode node,
                 out string convertedExpression)
