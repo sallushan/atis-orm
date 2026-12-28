@@ -973,7 +973,6 @@ public class LinqToSqlServicesLeftoversTests
         Expression<Func<IGrouping<Employee, Employee>, bool>> having = g => true;
         Expression<Func<IQueryable<Employee>, IQueryable<Employee>>> recursive = x => x;
         Expression<Func<Employee, int>> key = e => e.Id;
-        Expression<Func<Employee, Employee, bool>> fullOn = (a, b) => true;
         Expression<Func<Employee, Employee>> set = e => new Employee();
         Expression<Func<Employee, object[]>> output = e => new object[] { e.Id };
         Expression<Func<Employee>> insert = () => new Employee();
@@ -1012,8 +1011,6 @@ public class LinqToSqlServicesLeftoversTests
             ["InnerJoin3:source"] = ("source", () => NoQuery.InnerJoin(pick, predicate)),
             ["InnerJoin3:otherSource"] = ("otherSource", () => q.InnerJoin((Expression<Func<Employee, Department>>)null!, predicate)),
             ["InnerJoin3:joinPredicate"] = ("joinPredicate", () => q.InnerJoin(pick, null!)),
-            ["FullOuterJoin2:source"] = ("source", () => NoQuery.FullOuterJoin(fullOn)),
-            ["FullOuterJoin2:joinPredicate"] = ("joinPredicate", () => q.FullOuterJoin((Expression<Func<Employee, Employee, bool>>)null!)),
 
             ["CrossApply:source"] = ("source", () => NoQuery.CrossApply(apply, shape)),
             ["CrossApply:otherSource"] = ("otherSource", () => q.CrossApply(null!, shape)),

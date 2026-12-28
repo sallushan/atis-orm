@@ -103,6 +103,16 @@ public class LinqToSqlConverterLeftoversTests
     }
 
     [Fact]
+    public void FullOuterJoin_OnlyTheOverloadWithASecondQueryExists()
+    {
+        // FullOuterJoin<T>(source, (a, b) => ...) was removed: it named no second query and never converted
+        var overloads = typeof(QueryExtensions).GetMethods().Where(m => m.Name == nameof(QueryExtensions.FullOuterJoin)).ToList();
+
+        var overload = Assert.Single(overloads);
+        Assert.Equal(4, overload.GetParameters().Length);
+    }
+
+    [Fact]
     public void Convert_LeftJoinWithAFilteredQuery_KeepsTheJoinedQueryAsADerivedTable()
     {
         var query = Employees()
@@ -243,19 +253,6 @@ public class LinqToSqlConverterLeftoversTests
         var exception = Assert.Throws<InvalidCastException>(() => ConvertExpression(call));
 
         Assert.Contains("The data source selection in the join method must be a data source", exception.Message);
-    }
-
-    [Fact]
-    public void Convert_FullOuterJoinWithOnlyAPredicate_FailsBecauseTheLambdaParametersAreNeverMapped()
-    {
-        // Finding: FullOuterJoin<T>(source, (a, b) => ...) has two arguments, a shape no index helper of the converter
-        // knows, so its parameters are never mapped and the conversion fails instead of being supported or refused
-        // with a clear message.
-        var query = Employees().FullOuterJoin((a, b) => a.Id == b.Id);
-
-        var exception = Assert.Throws<InvalidOperationException>(() => Convert(query));
-
-        Assert.Equal("No Parameter Mapping found for ParameterExpression 'a'.", exception.Message);
     }
 
     // ---- Explicit joins: factory ----
