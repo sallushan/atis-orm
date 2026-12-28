@@ -457,15 +457,15 @@ public class LinqToSqlConverterLeftoversTests
     }
 
     [Fact]
-    public void Convert_TakeAfterSkipWithAColumnAsTheCount_IsRejectedWithASkipWordedMessage()
+    public void Convert_TakeAfterSkipWithAColumnAsTheCount_IsRejectedNamingTake()
     {
-        // Finding: the Take-after-Skip converter's message names Skip, not Take.
+        // the message used to name Skip, though the count that cannot be used is the one given to Take
         var provider = Provider;
         var query = Employees().Select(e => provider.DataSet<Department>().OrderBy(d => d.Id).Skip(1).Take(e.DepartmentId).Count());
 
         var exception = Assert.Throws<InvalidOperationException>(() => Convert(query));
 
-        Assert.Contains("is not valid for Skip Parameter", exception.Message);
+        Assert.Equal("SqlExpression 'DataSourceColumn' is not valid for Take Parameter, expected expressions are SqlParameterExpression or SqlLiteralExpression.", exception.Message);
     }
 
     [Fact]
