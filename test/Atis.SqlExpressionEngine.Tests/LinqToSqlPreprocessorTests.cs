@@ -93,6 +93,59 @@ public class LinqToSqlPreprocessorTests
         Assert.Contains(Find<UnaryExpression>(result), not => not.NodeType == ExpressionType.Not && not.Operand == any);
     }
 
+    [Theory]
+    [InlineData("nullable value")]
+    [InlineData("string")]
+    public void AllToAny_ACheckThatReadsAValueThatCanBeNull_FindsTheFailingRowsWithAConditional(string kind)
+    {
+        // in SQL NOT (NULL > x) is not true, so a plain Not would skip the NULL rows; the conditional sends a NULL
+        // check to its "true" branch: the row fails, as in C#
+        var tested = kind == "string"
+            ? Employees().Where(e => Employees().All(x => x.Name == "a"))
+            : Employees().Where(e => Employees().All(x => x.CreatedOn > new DateTime(2020, 1, 1)));
+
+        var result = Run(new AllToAnyRewriterPreprocessor(), tested.Expression);
+
+        var any = Assert.Single(Find<MethodCallExpression>(result), call => call.Method.Name == "Any");
+        var predicate = Assert.IsAssignableFrom<LambdaExpression>(any.Arguments[1]);
+        var failing = Assert.IsAssignableFrom<ConditionalExpression>(predicate.Body);
+        Assert.Equal(false, Assert.IsAssignableFrom<ConstantExpression>(failing.IfTrue).Value);
+        Assert.Equal(true, Assert.IsAssignableFrom<ConstantExpression>(failing.IfFalse).Value);
+        Assert.IsAssignableFrom<BinaryExpression>(failing.Test);
+    }
+
+    [Fact]
+    public void AllToAny_ACheckThatReadsAByteArray_FindsTheFailingRowsWithAConditional()
+    {
+        // byte[] is an IEnumerable like a row source, but it is a column value that can be NULL
+        IQueryable<Document> documents = Array.Empty<Document>().AsQueryable();
+        Expression<Func<bool>> tested = () => documents.All(d => d.Content != null);
+
+        var result = Run(new AllToAnyRewriterPreprocessor(), tested.Body);
+
+        var any = Assert.Single(Find<MethodCallExpression>(result), call => call.Method.Name == "Any");
+        var predicate = Assert.IsAssignableFrom<LambdaExpression>(any.Arguments[1]);
+        Assert.IsAssignableFrom<ConditionalExpression>(predicate.Body);
+    }
+
+    private sealed class Document
+    {
+        public int Id { get; set; }
+        public byte[]? Content { get; set; }
+    }
+
+    [Fact]
+    public void AllToAny_ACheckThatCannotReadANull_KeepsThePlainNot()
+    {
+        var tested = Employees().Where(e => Employees().All(x => x.Age > e.Id));
+
+        var result = Run(new AllToAnyRewriterPreprocessor(), tested.Expression);
+
+        var any = Assert.Single(Find<MethodCallExpression>(result), call => call.Method.Name == "Any");
+        var predicate = Assert.IsAssignableFrom<LambdaExpression>(any.Arguments[1]);
+        Assert.Equal(ExpressionType.Not, predicate.Body.NodeType);
+    }
+
     [Fact]
     public void AllToAny_EnumerableAllOnAFilteredGroup_IsRewritten()
     {

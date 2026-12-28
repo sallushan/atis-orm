@@ -61,13 +61,15 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var anyPredicate = anyCall.Arguments[1] as LambdaExpression;
             Assert.IsNotNull(anyPredicate);
 
-            // And the body of that lambda should be a Not(...)
-            var innerNot = anyPredicate.Body as UnaryExpression;
+            // University is a string, so it can be NULL: the failing rows are "University == MIT ? false : true",
+            // which also catches a NULL University (a plain Not(..) would skip it)
+            var innerNot = anyPredicate.Body as ConditionalExpression;
             Assert.IsNotNull(innerNot);
-            Assert.AreEqual(ExpressionType.Not, innerNot.NodeType);
+            Assert.AreEqual(false, (innerNot.IfTrue as ConstantExpression)?.Value);
+            Assert.AreEqual(true, (innerNot.IfFalse as ConstantExpression)?.Value);
 
-            // Optional: ensure the condition inside Not is the original predicate (University == "MIT")
-            var innerCondition = innerNot.Operand as BinaryExpression;
+            // Ensure the condition is the original predicate (University == "MIT")
+            var innerCondition = innerNot.Test as BinaryExpression;
             Assert.IsNotNull(innerCondition);
             Assert.AreEqual(ExpressionType.Equal, innerCondition.NodeType);
         }

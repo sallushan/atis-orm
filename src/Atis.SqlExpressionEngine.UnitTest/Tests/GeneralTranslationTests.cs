@@ -567,7 +567,7 @@ select	a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.D
 	where	not exists(
 		select	1 as Col1
 		from	EmployeeDegree as a_2
-		where	(a_1.EmployeeId = a_2.EmployeeId) and not (a_2.University = 'MIT')
+		where	(a_1.EmployeeId = a_2.EmployeeId) and (case when (a_2.University = 'MIT') then 0 else 1 end = 1)
 	)
 ";
             Test("All Method Call Test", q.Expression, expectedResult);
