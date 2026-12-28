@@ -110,7 +110,10 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                 return this.SqlFactory.ConvertSelectQueryToDeriveTable(sqlQuery);
             }
 
-            throw new NotImplementedException();
+            // a member of a value (a column, a function result, ...) that no converter of its own handles
+            var member = this.Expression.Member;
+            throw new NotSupportedException(
+                $"The member '{member.DeclaringType?.Name}.{member.Name}' in '{this.Expression}' cannot be translated to SQL.");
         }
 
         /// <summary>
