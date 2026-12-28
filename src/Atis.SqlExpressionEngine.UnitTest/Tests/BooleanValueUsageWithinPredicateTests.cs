@@ -44,7 +44,7 @@ select	a_1.StudentId as StudentId, a_1.Name as Name
                         .Where(x => x.CountryID == "123" && IsAsianCountry(x.CountryID, x.Age > 18))
                         .Select(x => new { x.StudentId, x.Name, IsAsianCountry = IsAsianCountry(x.CountryID, !(x.Age > 18)) });
             string expectedResult = @"
-select	a_1.StudentId as StudentId, a_1.Name as Name, dbo.FUNC_IS_ASIAN_COUNTRY(a_1.CountryID, case when not (a_1.Age > 18) then 1 else 0 end) as IsAsianCountry
+select	a_1.StudentId as StudentId, a_1.Name as Name, dbo.FUNC_IS_ASIAN_COUNTRY(a_1.CountryID, case when ((a_1.Age <= 18) or (a_1.Age is null)) then 1 else 0 end) as IsAsianCountry
 	from	Student as a_1
 	where	((a_1.CountryID = '123') and (dbo.FUNC_IS_ASIAN_COUNTRY(a_1.CountryID, case when (a_1.Age > 18) then 1 else 0 end) = 1))
 ";

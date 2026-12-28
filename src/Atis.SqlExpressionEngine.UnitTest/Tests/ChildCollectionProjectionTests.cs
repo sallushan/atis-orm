@@ -134,7 +134,7 @@ select a_2.EmployeeId as ChildKey1, a_2.Name as Name
 from (
 		select top (5) a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.Department as Department, a_1.ManagerId as ManagerId
 		from Employee as a_1
-		where (a_1.Name <> 'z')
+		where ((a_1.Name <> 'z') or (a_1.Name is null))
 		order by a_1.Name asc
 	) as a_2
 ");
@@ -147,7 +147,7 @@ from (
 				from (
 						select top (5) a_1.RowId as RowId, a_1.EmployeeId as EmployeeId, a_1.Name as Name, a_1.Department as Department, a_1.ManagerId as ManagerId
 						from Employee as a_1
-						where (a_1.Name <> 'z')
+						where ((a_1.Name <> 'z') or (a_1.Name is null))
 						order by a_1.Name asc
 					) as a_2
 			) as a_3

@@ -104,7 +104,7 @@ from Employee as a_1
 			where (a_3.EmployeeId = a_1.EmployeeId)
 			order by a_3.University asc
 		) as d_2
-where (a_1.Name <> 'a')
+where ((a_1.Name <> 'a') or (a_1.Name is null))
 	 and (d_2.Degree = 'PhD')
 ";
             CheckSql("where, let, where", q.Expression, expectedResult);

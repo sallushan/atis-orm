@@ -646,9 +646,9 @@ namespace Atis.Orm.Translation
                 return;
             }
 
-            if (node.NodeType == SqlExpressionType.NullSafeEqual)
+            if (node.NodeType == SqlExpressionType.NullSafeEqual || node.NodeType == SqlExpressionType.NullSafeNotEqual)
             {
-                this.TranslateNullSafeEqual(node.Left, node.Right);
+                this.TranslateNullSafeComparison(node.Left, node.Right, isEqual: node.NodeType == SqlExpressionType.NullSafeEqual);
                 return;
             }
 
@@ -723,6 +723,113 @@ namespace Atis.Orm.Translation
             this.Append(" AND ");
             this.TranslateNullTest(right, isEqual: true);
             this.Append("))");
+        }
+
+        /// <summary>
+        ///     <para>
+        ///         Translates a not-equal where a NULL and a value differ and two NULLs do not
+        ///         (<see cref="SqlExpressionType.NullSafeNotEqual"/>), when both sides can be NULL.
+        ///     </para>
+        ///     <para>
+        ///         Writes <c>(((left &lt;&gt; right) OR (left IS NULL) OR (right IS NULL)) AND NOT ((left IS NULL) AND
+        ///         (right IS NULL)))</c>, which is true or false, never NULL. Override it for a shorter spelling, e.g.
+        ///         <c>left IS DISTINCT FROM right</c> (PostgreSQL, SQL Server 2022).
+        ///     </para>
+        /// </summary>
+        protected virtual void TranslateNullSafeNotEqual(SqlExpression left, SqlExpression right)
+        {
+            this.Append("(((");
+            this.TranslateAsNonLogicalExpression(left);
+            this.Append(" <> ");
+            this.TranslateAsNonLogicalExpression(right);
+            this.Append(") OR ");
+            this.TranslateNullTest(left, isEqual: true);
+            this.Append(" OR ");
+            this.TranslateNullTest(right, isEqual: true);
+            this.Append(") AND NOT (");
+            this.TranslateNullTest(left, isEqual: true);
+            this.Append(" AND ");
+            this.TranslateNullTest(right, isEqual: true);
+            this.Append("))");
+        }
+
+        /// <summary>
+        ///     <para>
+        ///         Translates <see cref="SqlExpressionType.NullSafeEqual"/> / <see cref="SqlExpressionType.NullSafeNotEqual"/>,
+        ///         writing no NULL test a side does not need:
+        ///     </para>
+        ///     <list type="bullet">
+        ///         <item>a NULL literal side: <c>(x IS NULL)</c> / <c>(x IS NOT NULL)</c>;</item>
+        ///         <item>a parameter that can be NULL: both spellings, picked per execution (as for <c>=</c>);</item>
+        ///         <item>a side that is never NULL (a literal, a parameter of a non-nullable type): <c>(x = v)</c> /
+        ///         <c>((x &lt;&gt; v) OR (x IS NULL))</c>;</item>
+        ///         <item>otherwise <see cref="TranslateNullSafeEqual"/> / <see cref="TranslateNullSafeNotEqual"/>.</item>
+        ///     </list>
+        /// </summary>
+        protected virtual void TranslateNullSafeComparison(SqlExpression left, SqlExpression right, bool isEqual)
+        {
+            if (this.IsNullLiteral(right))
+            {
+                this.TranslateNullTest(left, isEqual);
+                return;
+            }
+            if (this.IsNullLiteral(left))
+            {
+                this.TranslateNullTest(right, isEqual);
+                return;
+            }
+            if (right is SqlParameterExpression rightParameter && rightParameter.CanBeNull)
+            {
+                this.TranslateNullSwitch(left, rightParameter, isEqual, orOperandIsNull: !isEqual);
+                return;
+            }
+            if (left is SqlParameterExpression leftParameter && leftParameter.CanBeNull)
+            {
+                this.TranslateNullSwitch(right, leftParameter, isEqual, orOperandIsNull: !isEqual);
+                return;
+            }
+
+            var leftNeverNull = this.IsNeverNull(left);
+            var rightNeverNull = this.IsNeverNull(right);
+            if (isEqual)
+            {
+                if (leftNeverNull || rightNeverNull)
+                    this.TranslatePlainComparison(left, "=", right);
+                else
+                    this.TranslateNullSafeEqual(left, right);
+                return;
+            }
+            if (leftNeverNull && rightNeverNull)
+                this.TranslatePlainComparison(left, "<>", right);
+            else if (leftNeverNull || rightNeverNull)
+            {
+                this.Append("(");
+                this.TranslatePlainComparison(left, "<>", right);
+                this.Append(" OR ");
+                this.TranslateNullTest(rightNeverNull ? left : right, isEqual: true);
+                this.Append(")");
+            }
+            else
+                this.TranslateNullSafeNotEqual(left, right);
+        }
+
+        /// <summary>
+        ///     <para>
+        ///         Whether a side of a comparison is surely not NULL on any execution: a literal that is not NULL, or
+        ///         a parameter whose declared type cannot hold one.
+        ///     </para>
+        /// </summary>
+        protected virtual bool IsNeverNull(SqlExpression node)
+            => (node is SqlLiteralExpression literal && literal.LiteralValue != null) ||
+               (node is SqlParameterExpression parameter && !parameter.CanBeNull);
+
+        private void TranslatePlainComparison(SqlExpression left, string op, SqlExpression right)
+        {
+            this.Append("(");
+            this.TranslateAsNonLogicalExpression(left);
+            this.Append($" {op} ");
+            this.TranslateAsNonLogicalExpression(right);
+            this.Append(")");
         }
 
         /// <summary>
@@ -819,15 +926,35 @@ namespace Atis.Orm.Translation
         ///     </para>
         /// </remarks>
         protected virtual void TranslateNullSwitch(SqlExpression operand, SqlParameterExpression parameter, bool isEqual)
+            => this.TranslateNullSwitch(operand, parameter, isEqual, orOperandIsNull: false);
+
+        /// <summary>
+        ///     <para>
+        ///         As <see cref="TranslateNullSwitch(SqlExpression, SqlParameterExpression, bool)"/>; with
+        ///         <paramref name="orOperandIsNull"/> the has-value spelling also keeps a NULL operand:
+        ///         <c>((col &lt;&gt; @p) OR (col IS NULL))</c>, C#'s <c>null != 1</c>
+        ///         (<see cref="SqlExpressionType.NullSafeNotEqual"/>). The operand is then written twice in that
+        ///         branch; each written parameter marker binds its own placeholder, so that is safe.
+        ///     </para>
+        /// </summary>
+        protected virtual void TranslateNullSwitch(SqlExpression operand, SqlParameterExpression parameter, bool isEqual, bool orOperandIsNull)
         {
             var operandFragments = this.TranslateFragments(operand, this.TranslateAsNonLogicalExpression);
             var parameterFragments = this.TranslateFragments(parameter, this.TranslateAsNonLogicalExpression);
             var op = this.GetBinaryOperator(isEqual ? SqlExpressionType.Equal : SqlExpressionType.NotEqual);
 
             var whenNotNullFragments = new List<ICommandFragment>();
+            if (orOperandIsNull)
+                whenNotNullFragments.Add(new TextCommandFragment("("));
             whenNotNullFragments.AddRange(operandFragments);
             whenNotNullFragments.Add(new TextCommandFragment($" {op} "));
             whenNotNullFragments.AddRange(parameterFragments);
+            if (orOperandIsNull)
+            {
+                whenNotNullFragments.Add(new TextCommandFragment(") OR ("));
+                whenNotNullFragments.AddRange(operandFragments);
+                whenNotNullFragments.Add(new TextCommandFragment(" IS NULL)"));
+            }
 
             var whenNullFragments = new List<ICommandFragment>();
             whenNullFragments.AddRange(operandFragments);
@@ -859,6 +986,7 @@ namespace Atis.Orm.Translation
                    nt == SqlExpressionType.Equal ||
                    nt == SqlExpressionType.NotEqual ||
                    nt == SqlExpressionType.NullSafeEqual ||
+                   nt == SqlExpressionType.NullSafeNotEqual ||
                    nt == SqlExpressionType.Like ||
                    nt == SqlExpressionType.LikeStartsWith ||
                    nt == SqlExpressionType.LikeEndsWith ||

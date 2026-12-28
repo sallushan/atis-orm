@@ -25,7 +25,8 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                 SqlExpressionType.Equal,
                 SqlExpressionType.NotEqual,
                 SqlExpressionType.Coalesce,
-                SqlExpressionType.NullSafeEqual
+                SqlExpressionType.NullSafeEqual,
+                SqlExpressionType.NullSafeNotEqual
             };
         private static SqlExpressionType ValidateNodeType(SqlExpressionType nodeType)
             => _allowedTypes.Contains(nodeType)
@@ -127,6 +128,8 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                     return "??";
                 case SqlExpressionType.NullSafeEqual:
                     return "is not distinct from";
+                case SqlExpressionType.NullSafeNotEqual:
+                    return "is distinct from";
                 default:
                     return "<opr>";
             }

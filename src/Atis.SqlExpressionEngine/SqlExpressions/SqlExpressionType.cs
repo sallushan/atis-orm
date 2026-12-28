@@ -84,5 +84,12 @@
         ///     spelling: <c>IS NOT DISTINCT FROM</c>, <c>&lt;=&gt;</c>, or <c>(a = b OR (a IS NULL AND b IS NULL))</c>.
         /// </summary>
         NullSafeEqual,
+        /// <summary>
+        ///     Not equal, where a NULL and a value differ and two NULLs do not (C#'s <c>!=</c> on nullable values). Each
+        ///     provider picks its spelling: <c>IS DISTINCT FROM</c>, <c>NOT (a &lt;=&gt; b)</c>, or the long form with
+        ///     <c>IS NULL</c> tests. It is not <c>NOT</c> of <see cref="NullSafeEqual"/>'s long form, which is NULL
+        ///     itself when only one side is NULL.
+        /// </summary>
+        NullSafeNotEqual,
     }
 }

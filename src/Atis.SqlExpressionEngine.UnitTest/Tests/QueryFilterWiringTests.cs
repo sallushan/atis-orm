@@ -75,7 +75,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             Console.WriteLine(sql);
 
             // the filter's condition and the query's own condition are both there
-            StringAssert.Contains(sql, "WHERE (t1.[EmployeeId] > ) AND (t1.[FirstName] <> )");
+            StringAssert.Contains(sql, "WHERE (t1.[EmployeeId] > ) AND ((t1.[FirstName] <> ) OR (t1.[FirstName] IS NULL))");
             
         }
 
@@ -86,7 +86,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var sql = db.Sql(db.Query<TestEntities.Employee>().Where(x => x.FirstName != "a"));
             Console.WriteLine(sql);
 
-            StringAssert.Contains(sql, "WHERE (t1.[FirstName] <> )");
+            StringAssert.Contains(sql, "WHERE ((t1.[FirstName] <> ) OR (t1.[FirstName] IS NULL))");
             Assert.IsFalse(sql.Contains("[EmployeeId] >"), sql);
         }
 

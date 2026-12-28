@@ -199,8 +199,8 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         public const string plain_root = """
 	select a_1.RowId as RowId, a_1.StudentId as StudentId, a_1.Grade as Grade
 	from StudentGrade as a_1
-	where (a_1.Grade <> 'X')
-		 and (a_1.RowId <> 'z')
+	where ((a_1.Grade <> 'X') or (a_1.Grade is null))
+		 and ((a_1.RowId <> 'z') or (a_1.RowId is null))
 """;
 
         public const string left_join = """
@@ -208,7 +208,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 	from (
 			select a_1.RowId as RowId, a_1.StudentId as StudentId, a_1.Grade as Grade
 			from StudentGrade as a_1
-			where (a_1.Grade <> 'X')
+			where ((a_1.Grade <> 'X') or (a_1.Grade is null))
 		) as a_2
 			left join (
 				select a_4.RowId as RowId, a_4.StudentGradeRowId as StudentGradeRowId, a_4.SubjectId as SubjectId, a_4.MarksGained as MarksGained, a_4.TotalMarks as TotalMarks
@@ -222,7 +222,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 	from (
 			select a_1.RowId as RowId, a_1.StudentId as StudentId, a_1.Grade as Grade
 			from StudentGrade as a_1
-			where (a_1.Grade <> 'X')
+			where ((a_1.Grade <> 'X') or (a_1.Grade is null))
 		) as a_2
 			inner join (
 				select a_4.RowId as RowId, a_4.StudentGradeRowId as StudentGradeRowId, a_4.SubjectId as SubjectId, a_4.MarksGained as MarksGained, a_4.TotalMarks as TotalMarks
@@ -236,7 +236,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 	from (
 			select a_1.RowId as RowId, a_1.StudentId as StudentId, a_1.Grade as Grade
 			from StudentGrade as a_1
-			where (a_1.Grade <> 'X')
+			where ((a_1.Grade <> 'X') or (a_1.Grade is null))
 		) as a_2
 			full outer join (
 				select a_4.RowId as RowId, a_4.StudentGradeRowId as StudentGradeRowId, a_4.SubjectId as SubjectId, a_4.MarksGained as MarksGained, a_4.TotalMarks as TotalMarks
@@ -248,7 +248,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         public const string any_subquery = """
 	select a_1.RowId as RowId, a_1.StudentId as StudentId, a_1.Grade as Grade
 	from StudentGrade as a_1
-	where (a_1.Grade <> 'X')
+	where ((a_1.Grade <> 'X') or (a_1.Grade is null))
 		 and exists(
 			select 1 as Col1
 			from StudentGradeDetail as a_2
@@ -260,7 +260,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         public const string nav_children_any = """
 	select a_1.RowId as RowId, a_1.StudentId as StudentId, a_1.Grade as Grade
 	from StudentGrade as a_1
-	where (a_1.Grade <> 'X')
+	where ((a_1.Grade <> 'X') or (a_1.Grade is null))
 		 and exists(
 			select 1 as Col1
 			from StudentGradeDetail as a_2
@@ -278,7 +278,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
 				from Student as a_3
 				where (a_3.Age > 18)
 			) as NavParentStudent_2 on (NavParentStudent_2.StudentId = a_1.StudentId)
-	where (a_1.Grade <> 'X')
+	where ((a_1.Grade <> 'X') or (a_1.Grade is null))
 """;
 
         public const string nav_item = """
@@ -295,7 +295,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         public const string delete = """
 delete a_1
 from Asset as a_1
-	where (a_1.Description <> 'gone')
+	where ((a_1.Description <> 'gone') or (a_1.Description is null))
 		 and (a_1.SerialNumber = '123')
 """;
 
@@ -303,15 +303,15 @@ from Asset as a_1
 update a_1
 	set SerialNumber = 'ABC'
 from Asset as a_1
-	where (a_1.Description <> 'gone')
+	where ((a_1.Description <> 'gone') or (a_1.Description is null))
 		 and (a_1.SerialNumber = '123')
 """;
 
         public const string delete_nav = """
 delete NavItem_2
 from Asset as a_1
-			inner join ItemBase as NavItem_2 on ((NavItem_2.ItemId = a_1.ItemId) and (NavItem_2.ItemDescription <> 'gone'))
-	where (a_1.Description <> 'gone')
+			inner join ItemBase as NavItem_2 on ((NavItem_2.ItemId = a_1.ItemId) and ((NavItem_2.ItemDescription <> 'gone') or (NavItem_2.ItemDescription is null)))
+	where ((a_1.Description <> 'gone') or (a_1.Description is null))
 		 and (a_1.SerialNumber = '123')
 """;
 
@@ -319,8 +319,8 @@ from Asset as a_1
 update NavItem_2
 	set ItemDescription = Concat(NavItem_2.ItemDescription, a_1.SerialNumber)
 from Asset as a_1
-			inner join ItemBase as NavItem_2 on ((NavItem_2.ItemId = a_1.ItemId) and (NavItem_2.ItemDescription <> 'gone'))
-	where (a_1.Description <> 'gone')
+			inner join ItemBase as NavItem_2 on ((NavItem_2.ItemId = a_1.ItemId) and ((NavItem_2.ItemDescription <> 'gone') or (NavItem_2.ItemDescription is null)))
+	where ((a_1.Description <> 'gone') or (a_1.Description is null))
 		 and (a_1.SerialNumber = '123')
 """;
 
@@ -334,7 +334,7 @@ values ('ABC')
 	from (
 			select a_1.RowId as RowId, a_1.StudentId as StudentId, a_1.Grade as Grade
 			from StudentGrade as a_1
-			where (a_1.Grade <> 'X')
+			where ((a_1.Grade <> 'X') or (a_1.Grade is null))
 		) as a_2
 """;
 
