@@ -1688,6 +1688,7 @@ public class LinqToSqlPreprocessorTests
     public static IEnumerable<object[]> AllPreprocessors()
     {
         yield return Entry("AllToAny", () => new AllToAnyRewriterPreprocessor());
+        yield return Entry("GroupLambda", () => new GroupLambdaRewriterPreprocessor());
         yield return Entry("ConvertReplacement", () => new ConvertExpressionReplacementPreprocessor());
         yield return Entry("InValues", () => InValuesPreprocessor());
         yield return Entry("NavigationNull", () => NullEquality(DepartmentModel()));
