@@ -1194,10 +1194,10 @@ public class LinqToSqlConverterLeftoversTests
     }
 
     [Fact]
-    public void SqlDefaultIfEmptyExpression_Constructor_AcceptsANullTable()
+    public void SqlDefaultIfEmptyExpression_Constructor_RefusesANullTable()
     {
-        // Finding: unlike every other node here, a null derived table is not refused.
-        Assert.Null(new SqlDefaultIfEmptyExpression(null!).DerivedTable);
+        // like every other node here; it used to accept null and fail later, far from the cause
+        Assert.Equal("derivedTable", Assert.Throws<ArgumentNullException>(() => new SqlDefaultIfEmptyExpression(null!)).ParamName);
     }
 
     [Fact]

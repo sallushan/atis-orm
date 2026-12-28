@@ -9,7 +9,7 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
     {
         public SqlDefaultIfEmptyExpression(SqlDerivedTableExpression derivedTable)
         {
-            this.DerivedTable = derivedTable;
+            this.DerivedTable = derivedTable ?? throw new ArgumentNullException(nameof(derivedTable));
         }
 
         /// <inheritdoc />
