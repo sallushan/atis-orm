@@ -317,7 +317,7 @@ from Asset as a_1
 
         public const string update_nav = """
 update NavItem_2
-	set ItemDescription = (NavItem_2.ItemDescription + a_1.SerialNumber)
+	set ItemDescription = Concat(NavItem_2.ItemDescription, a_1.SerialNumber)
 from Asset as a_1
 			inner join ItemBase as NavItem_2 on ((NavItem_2.ItemId = a_1.ItemId) and (NavItem_2.ItemDescription <> 'gone'))
 	where (a_1.Description <> 'gone')

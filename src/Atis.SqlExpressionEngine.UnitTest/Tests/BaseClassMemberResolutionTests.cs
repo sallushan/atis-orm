@@ -199,7 +199,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         public void Calculated_property_declared_on_the_base_is_expanded()
         {
             var rendered = Squash(this.Render(this.Students().Where(x => x.CalcLabel == "a!").Expression));
-            StringAssert.Contains(rendered, "a_1.BASE_NM+");
+            StringAssert.Contains(rendered, "Concat(a_1.BASE_NM,");
         }
 
         [TestMethod]
@@ -207,7 +207,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         {
             var q = new Queryable<InhPlainDerived>(this.queryProvider).Where(x => x.CalcLabel == "a!");
             var rendered = Squash(this.Render(q.Expression));
-            StringAssert.Contains(rendered, "a_1.PLAIN_NM+");
+            StringAssert.Contains(rendered, "Concat(a_1.PLAIN_NM,");
         }
 
         [TestMethod]

@@ -578,7 +578,7 @@ select top (1) a_4.FirstName as FirstName, a_4.FullName as FullName
 	from (
 			select a_2.FirstName as Col1
 			from (
-					select a_1.FRST_NM as FirstName, ((((a_1.FRST_NM + ' ') + a_1.MID_INIT) + ' ') + a_1.LAST_NM) as FullName
+					select a_1.FRST_NM as FirstName, Concat(a_1.FRST_NM, ' ', a_1.MID_INIT, ' ', a_1.LAST_NM) as FullName
 					from dbo.Person as a_1
 				) as a_2
 			group by a_2.FirstName
@@ -586,7 +586,7 @@ select top (1) a_4.FirstName as FirstName, a_4.FullName as FullName
 			outer apply (
 				select top (1) a_5.FirstName as FirstName, a_5.FullName as FullName
 				from (
-						select a_1.FRST_NM as FirstName, ((((a_1.FRST_NM + ' ') + a_1.MID_INIT) + ' ') + a_1.LAST_NM) as FullName
+						select a_1.FRST_NM as FirstName, Concat(a_1.FRST_NM, ' ', a_1.MID_INIT, ' ', a_1.LAST_NM) as FullName
 						from dbo.Person as a_1
 					) as a_5
 				where (a_3.Col1 = a_5.FirstName)

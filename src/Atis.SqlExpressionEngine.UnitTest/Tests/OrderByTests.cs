@@ -13,7 +13,7 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             var expectedResult = @"
 select  a_1.StudentId as Col1
 from    Student as a_1
-order by Col1 asc, (a_1.StudentId + '123') asc";
+order by Col1 asc, Concat(a_1.StudentId, '123') asc";
             Test("LambdaParameter in OrderBy", q.Expression, expectedResult);
         }
 
@@ -33,7 +33,7 @@ from    (
         from    Student as a_1
 ) as a_2
 where   (a_2.Col1 = '5')
-order by (a_2.Col1 + '3') asc, a_2.Col1 desc";
+order by Concat(a_2.Col1, '3') asc, a_2.Col1 desc";
             Test("Complex Order By Test", q.Expression, expectedResult);
         }
 
@@ -49,7 +49,7 @@ order by (a_2.Col1 + '3') asc, a_2.Col1 desc";
             var expectedResult = @"
 select	top (5)	a_1.StudentId as Id
 from	Student as a_1
-order by (a_1.StudentId + '3') asc, Id desc";
+order by Concat(a_1.StudentId, '3') asc, Id desc";
             Test("Expression In OrderBy Test", q.Expression, expectedResult);
         }
 

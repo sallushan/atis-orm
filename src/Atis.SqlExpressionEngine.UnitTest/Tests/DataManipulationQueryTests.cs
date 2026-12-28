@@ -164,7 +164,7 @@ where	(a_1.ItemId = '123')
             var queryExpression = expr.Body;
             string expectedResult = @"
 update NavItem_2
-	set ItemDescription = (NavItem_2.ItemDescription + a_1.SerialNumber)
+	set ItemDescription = Concat(NavItem_2.ItemDescription, a_1.SerialNumber)
 from Asset as a_1
 			inner join ItemBase as NavItem_2 on (NavItem_2.ItemId = a_1.ItemId)
 	where (a_1.SerialNumber = '123')
@@ -184,7 +184,7 @@ from Asset as a_1
 
             string expectedResult = @"
 update NavItem_2
-	set ItemDescription = (NavItem_2.ItemDescription + a_1.SerialNumber)
+	set ItemDescription = Concat(NavItem_2.ItemDescription, a_1.SerialNumber)
 output inserted.ItemId as ItemId, inserted.ItemDescription as ItemDescription
 from Asset as a_1
 			inner join ItemBase as NavItem_2 on (NavItem_2.ItemId = a_1.ItemId)
@@ -217,7 +217,7 @@ from Asset as a_1
             var queryExpression = expr.Body;
             string expectedResult = @"
 update a_2
-	set ItemDescription = (a_2.ItemDescription + a_1.SerialNumber)
+	set ItemDescription = Concat(a_2.ItemDescription, a_1.SerialNumber)
 from Asset as a_1
 			inner join ItemBase as a_2 on (a_1.ItemId = a_2.ItemId)
 	where (a_1.SerialNumber = '123')
@@ -262,7 +262,7 @@ where (a_3.ItemDescription like '%' + '123' + '%')
             var queryExpression = expr.Body;
             string expectedResult = @"
 update a_2
-	set ItemDescription = (a_1.SerialNumber + a_2.ItemId)
+	set ItemDescription = Concat(a_1.SerialNumber, a_2.ItemId)
 from Asset as a_1
 			inner join ItemBase as a_2 on (a_1.ItemId = a_2.ItemId)
 			inner join ItemMoreInfo as a_3 on (a_3.ItemId = a_2.ItemId)

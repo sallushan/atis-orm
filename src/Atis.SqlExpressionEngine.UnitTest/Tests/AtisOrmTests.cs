@@ -404,7 +404,7 @@ WHERE EXISTS(
             var queryResult = dbc.TranslateToSql(q);
             Console.WriteLine(queryResult);
             string expectedResult = @"
-SELECT t1.[ID] AS [Id], ((t1.[FRST_NM] + @p0) + t1.[LAST_NM]) AS [FullName]
+SELECT t1.[ID] AS [Id], CONCAT(t1.[FRST_NM], @p0, t1.[LAST_NM]) AS [FullName]
 FROM [dbo].[AUTHOR] AS t1
 ";
             ValidateQueryResults(queryResult, expectedResult);

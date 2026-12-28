@@ -107,5 +107,50 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
             StringAssert.Contains(sql, "CHARINDEX(");
             StringAssert.Contains(sql, ") - 1");       // 1-based CHARINDEX -> 0-based IndexOf adjustment
         }
+
+        [TestMethod]
+        public void String_plus_chain_translates_to_one_CONCAT()
+        {
+            // a + " " + b is Add(Add(a, " "), b) in C#; it must be one CONCAT with every operand in order,
+            // not the arithmetic '+' (MySQL and SQLite read 'a' + 'b' as numbers).
+            var students = new Queryable<Student>(queryProvider);
+            var q = students.Select(x => new { Label = x.Name + " " + x.Address });
+            var sql = TranslateForSqlServer(q.Expression);
+
+            StringAssert.Contains(sql, "CONCAT(t1.[Name], @p0, t1.[Address]) AS [Label]");
+            StringAssert.DoesNotMatch(sql, new System.Text.RegularExpressions.Regex(@"\] \+ "));
+        }
+
+        [TestMethod]
+        public void String_plus_a_number_keeps_the_cast_inside_CONCAT()
+        {
+            var students = new Queryable<Student>(queryProvider);
+            var q = students.Select(x => new { Label = x.Name + x.Age });
+            var sql = TranslateForSqlServer(q.Expression);
+
+            StringAssert.Contains(sql, "CONCAT(t1.[Name], CAST(t1.[Age] AS varchar(MAX))) AS [Label]");
+        }
+
+        [TestMethod]
+        public void Number_plus_number_is_still_arithmetic()
+        {
+            var students = new Queryable<Student>(queryProvider);
+            var q = students.Select(x => new { Next = x.Age + 1 });
+            var sql = TranslateForSqlServer(q.Expression);
+
+            StringAssert.Contains(sql, "(t1.[Age] + @p0) AS [Next]");
+            StringAssert.DoesNotMatch(sql, new System.Text.RegularExpressions.Regex("CONCAT"));
+        }
+
+        [TestMethod]
+        public void String_plus_onto_string_Concat_call_joins_into_the_same_CONCAT()
+        {
+            // string.Concat(a, b) and a + b are the same node, so adding onto either gives one flat CONCAT
+            var students = new Queryable<Student>(queryProvider);
+            var q = students.Select(x => new { Label = string.Concat(x.Name, "/") + x.Address });
+            var sql = TranslateForSqlServer(q.Expression);
+
+            StringAssert.Contains(sql, "CONCAT(t1.[Name], @p0, t1.[Address]) AS [Label]");
+        }
     }
 }
