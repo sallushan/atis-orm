@@ -1079,7 +1079,9 @@ namespace Atis.Orm.Translation
                 this.TranslateOrderByClause(node.OrderByClause);
             }
 
-            if (node.RowOffset != null && node.RowsPerPage != null)
+            // a Skip with no Take sets only the offset; it still needs OFFSET, or the rows are not skipped (and in a
+            // sub query SQL Server refuses the ORDER BY that is left without it)
+            if (node.RowOffset != null || node.RowsPerPage != null)
             {
                 Separator();
                 this.TranslatePaging(node.RowOffset, node.RowsPerPage);
@@ -1278,10 +1280,13 @@ namespace Atis.Orm.Translation
         /// </summary>
         protected virtual void TranslatePaging(int? rowOffset, int? rowsPerPage)
         {
-            if (rowOffset == null || rowsPerPage == null)
+            if (rowOffset == null && rowsPerPage == null)
                 return;
 
-            this.Append($"OFFSET {rowOffset} ROWS FETCH NEXT {rowsPerPage} ROWS ONLY");
+            // Skip alone: OFFSET with no FETCH (every row after the offset)
+            this.Append($"OFFSET {rowOffset ?? 0} ROWS");
+            if (rowsPerPage != null)
+                this.Append($" FETCH NEXT {rowsPerPage} ROWS ONLY");
         }
 
         #endregion

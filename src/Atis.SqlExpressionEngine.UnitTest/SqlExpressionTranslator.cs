@@ -425,9 +425,11 @@ namespace Atis.SqlExpressionEngine.UnitTest
             else
                 orderByClause = string.Empty;
             string paging = string.Empty;
-            if (node.RowOffset != null && node.RowsPerPage != null)
+            if (node.RowOffset != null || node.RowsPerPage != null)
             {
-                paging = $"\r\noffset {node.RowOffset} rows fetch next {node.RowsPerPage} rows only";
+                paging = $"\r\noffset {node.RowOffset ?? 0} rows";
+                if (node.RowsPerPage != null)
+                    paging += $" fetch next {node.RowsPerPage} rows only";
             }
             string selectClause = string.Empty;
             if (!string.IsNullOrWhiteSpace(selectList))
