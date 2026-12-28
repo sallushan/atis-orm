@@ -85,9 +85,14 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             SqlExpressionType binaryNodeType;
             switch (this.Expression.NodeType)
             {
+                // string.Compare returns -1, 0 or 1 here (the sign is all SQL can give), so a comparison with 1 that
+                // always or never holds becomes a predicate that is always true or always false
                 case ExpressionType.GreaterThan:
+                    // string.Compare(str1, str2) > 1           (never)
+                    // string.Compare(str1, str2) > 0           (str1 > str2)
+                    if (constantValue == 1)
+                        return this.CreateConstantPredicate(false);
                     binaryNodeType = SqlExpressionType.GreaterThan;
-                    // > 0 or > 1 both should be treated as greater than
                     break;
                 case ExpressionType.GreaterThanOrEqual:
                     // string.Compare(str1, str2) >= 1          (str1 > str1)
@@ -98,16 +103,19 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                         binaryNodeType = SqlExpressionType.GreaterThanOrEqual;
                     break;
                 case ExpressionType.LessThan:
-                    binaryNodeType = SqlExpressionType.LessThan;
-                    // < 0 or < 1 both should be treated as less than
+                    // string.Compare(str1, str2) < 1           (str1 <= str2)
+                    // string.Compare(str1, str2) < 0           (str1 < str2)
+                    if (constantValue == 1)
+                        binaryNodeType = SqlExpressionType.LessThanOrEqual;
+                    else // else constantValue = 0
+                        binaryNodeType = SqlExpressionType.LessThan;
                     break;
                 case ExpressionType.LessThanOrEqual:
-                    // string.Compare(str1, str2) <= 1          (str1 < str1)
-                    // string.Compare(str1, str2) <= 0          (str1 <= str1)
+                    // string.Compare(str1, str2) <= 1          (always)
+                    // string.Compare(str1, str2) <= 0          (str1 <= str2)
                     if (constantValue == 1)
-                        binaryNodeType = SqlExpressionType.LessThan;
-                    else // else constantValue = 0
-                        binaryNodeType = SqlExpressionType.LessThanOrEqual;
+                        return this.CreateConstantPredicate(true);
+                    binaryNodeType = SqlExpressionType.LessThanOrEqual;
                     break;
                 case ExpressionType.Equal:
                     // string.Compare(str1, str2) == 1          (str1 > str1)
@@ -131,6 +139,12 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
 
             return this.SqlFactory.CreateBinary(str1, str2, binaryNodeType);
         }
+
+        /// <summary>
+        ///     <c>1 = 1</c> for a comparison that always holds, <c>1 = 0</c> for one that never does.
+        /// </summary>
+        private SqlExpression CreateConstantPredicate(bool value)
+            => this.SqlFactory.CreateBinary(this.SqlFactory.CreateLiteral(1), this.SqlFactory.CreateLiteral(value ? 1 : 0), SqlExpressionType.Equal);
 
         private class StringCompareMethodConverter : LinqToNonSqlQueryConverterBase<MethodCallExpression>
         {
