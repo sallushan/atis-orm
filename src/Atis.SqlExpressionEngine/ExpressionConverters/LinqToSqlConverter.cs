@@ -24,7 +24,18 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         {
             var visitor = new ExpressionConverterVisitor<Expression, SqlExpression>(treeConverter);
             var linqToSqlConverterInternal = new LinqToSqlConverterInternal(visitor);
-            var sqlExpression = linqToSqlConverterInternal.Convert(expression);
+            SqlExpression sqlExpression;
+            try
+            {
+                sqlExpression = linqToSqlConverterInternal.Convert(expression);
+            }
+            catch
+            {
+                // the tree converter lives as long as the data context: a failed query must not leave its half-done
+                // conversion behind for the next one
+                this.treeConverter.Reset();
+                throw;
+            }
             if (this.postProcessorProvider != null)
                 sqlExpression = this.postProcessorProvider.Postprocess(sqlExpression);
             return sqlExpression;
