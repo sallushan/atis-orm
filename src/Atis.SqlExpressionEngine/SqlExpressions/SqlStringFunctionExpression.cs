@@ -17,7 +17,9 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
         {
             this.StringFunction = stringFunction;
             this.StringExpression = stringExpression ?? throw new ArgumentNullException(nameof(stringExpression));
-            this.Arguments = arguments;
+            // no argument list is kept as an empty one: a visitor hands Update an empty list, which must not count
+            // as a change
+            this.Arguments = arguments ?? Array.Empty<SqlExpression>();
         }
 
         protected internal override SqlExpression Accept(SqlExpressionVisitor sqlExpressionVisitor)

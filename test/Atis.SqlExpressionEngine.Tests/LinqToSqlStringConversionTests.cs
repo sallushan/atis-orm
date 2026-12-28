@@ -97,7 +97,7 @@ public class LinqToSqlStringConversionTests
 
         Assert.Equal(SqlStringFunction.CharLength, function.StringFunction);
         AssertSourceBinding(function.StringExpression, input.Text, sourceOperand, typeof(string));
-        Assert.Null(function.Arguments);
+        Assert.Empty(function.Arguments);
     }
 
     [Fact]
