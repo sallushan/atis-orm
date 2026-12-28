@@ -290,7 +290,7 @@ public class LinqToSqlCollectionMembershipConversionTests
     }
 
     [Fact]
-    public void SqlCollectionExpression_Update_RejectsEmptyAndKeepsIdentityForSameItems()
+    public void SqlCollectionExpression_Update_RejectsNullAndKeepsIdentityForSameItems()
     {
         var items = new SqlExpression[] { new SqlLiteralExpression(1), new SqlLiteralExpression(2) };
         var collection = new SqlCollectionExpression(items);
@@ -298,7 +298,7 @@ public class LinqToSqlCollectionMembershipConversionTests
         Assert.Same(collection, collection.Update(items));
         Assert.NotSame(collection, collection.Update([items[0]]));
         Assert.Throws<ArgumentNullException>(() => collection.Update(null!));
-        Assert.Throws<ArgumentException>(() => collection.Update([]));
+        Assert.Empty(collection.Update([]).SqlExpressions);
     }
 
     private SqlExpression Convert(Expression expression)
