@@ -47,11 +47,20 @@ namespace Atis.SqlExpressionEngine.Postprocessors
         /// <inheritdoc />
         public SqlExpression Postprocess(SqlExpression sqlExpression)
         {
-            if (!(sqlExpression is SqlExistsExpression exists))
+            // All(pred) at the top is rewritten to !Any(!pred), so the root is NOT EXISTS: a condition too
+            if (!IsExistsCondition(sqlExpression))
                 return sqlExpression;
 
-            var query = this.sqlFactory.CreateSelectQueryFromStandaloneSelect(new SqlStandaloneSelectExpression(exists));
+            var query = this.sqlFactory.CreateSelectQueryFromStandaloneSelect(new SqlStandaloneSelectExpression(sqlExpression));
             return this.sqlFactory.ConvertSelectQueryToDeriveTable(query);
+        }
+
+        // EXISTS (Any), or EXISTS under any number of NOTs (All, !Any, !All)
+        private static bool IsExistsCondition(SqlExpression sqlExpression)
+        {
+            while (sqlExpression is SqlNotExpression not)
+                sqlExpression = not.Operand;
+            return sqlExpression is SqlExistsExpression;
         }
     }
 }
