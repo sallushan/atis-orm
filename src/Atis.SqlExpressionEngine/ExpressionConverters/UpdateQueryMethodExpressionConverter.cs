@@ -85,7 +85,10 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
 
             var dataSourceToUpdate = sqlQuery.AllDataSources.FirstOrDefault(x => x.Alias == selectedDataSource)
                                      ?? throw new InvalidOperationException("The data source to update was not found in the query.");
-            var tableToUpdate = dataSourceToUpdate.QuerySource.CastTo<SqlTableExpression>();
+            var tableToUpdate = dataSourceToUpdate.QuerySource as SqlTableExpression
+                                ?? throw new InvalidOperationException(
+                                    $"{nameof(QueryExtensions.Update)} needs a table to update, but the selected data source is not a table. " +
+                                    "A joined query can be updated when it only filters the table (Where); move ordering, paging, grouping or a projection out of it.");
 
             MemberInitColumnFlattener.Flatten(tableToUpdate, memberInit, this.SqlFactory.CreateLiteral, out var columnNames, out var values);
             var outputs = this.HasOutputs
