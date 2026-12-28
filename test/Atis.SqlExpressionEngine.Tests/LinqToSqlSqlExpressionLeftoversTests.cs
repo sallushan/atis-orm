@@ -1248,6 +1248,17 @@ public class LinqToSqlSqlExpressionLeftoversTests
     }
 
     [Fact]
+    public void StringFunction_WithNoArgumentList_IsUnchangedByAVisitorThatChangesNothing()
+    {
+        // string.Concat(g.Select(...)) without an ordering builds the node with no argument list. The visitor hands
+        // Update an empty list, which used to count as a change, so every visit built a new node.
+        var node = new SqlStringFunctionExpression(SqlStringFunction.ConcatAggregate, new SqlLiteralExpression("a"), null!);
+
+        Assert.Empty(node.Arguments);
+        Assert.Same(node, new PlainSqlVisitor().Visit(node));
+    }
+
+    [Fact]
     public void Exists_UpdateWithAnotherSubQuery_RebuildsTheNode()
     {
         var node = new SqlExistsExpression(NewSelect().ToDerivedTable());
