@@ -59,13 +59,12 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
         /// <param name="items">The new collection of SQL expressions.</param>
         /// <returns>A new <see cref="SqlCollectionExpression"/> instance with the updated collection, or the current instance if the collection is unchanged.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the <paramref name="items"/> is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when the <paramref name="items"/> is empty.</exception>
         public SqlCollectionExpression Update(IEnumerable<SqlExpression> items)
         {
+            // an empty list is accepted, as the constructor accepts one: a visitor hands an empty collection's
+            // (empty) items back here
             if (items == null)
                 throw new ArgumentNullException(nameof(items));
-            if (!items.Any())
-                throw new ArgumentException("items is empty.", nameof(items));
             // compare each item in items with this.SqlExpressions and if any item is different, return a new SqlCollectionExpression
             if (items.SequenceEqual(this.SqlExpressions))
                 return this;

@@ -1168,15 +1168,25 @@ public class LinqToSqlConverterLeftoversTests
     }
 
     [Fact]
-    public void Visit_EmptyCollection_ThrowsBecauseUpdateRefusesAnEmptyList()
+    public void Visit_EmptyCollection_ReturnsTheSameNode()
     {
-        // Finding: the constructor accepts an empty collection, but Update (which every visitor calls) throws on one,
-        // so walking a tree that holds an empty collection fails even when nothing is changed.
+        // The constructor accepts an empty collection, but Update (which every visitor calls) used to throw on one,
+        // so walking a tree that held an empty collection failed even when nothing was changed.
         var node = new SqlCollectionExpression([]);
 
-        var exception = Assert.Throws<ArgumentException>(() => new PlainSqlVisitor().Visit(node));
+        Assert.Same(node, new PlainSqlVisitor().Visit(node));
+    }
 
-        Assert.Equal("items", exception.ParamName);
+    [Fact]
+    public void Collection_UpdateWithAnEmptyList_RebuildsTheNode()
+    {
+        var node = new SqlCollectionExpression([new SqlLiteralExpression(1)]);
+
+        var rebuilt = node.Update([]);
+
+        Assert.NotSame(node, rebuilt);
+        Assert.Empty(rebuilt.SqlExpressions);
+        Assert.Equal("items", Assert.Throws<ArgumentNullException>(() => node.Update(null!)).ParamName);
     }
 
     [Fact]
