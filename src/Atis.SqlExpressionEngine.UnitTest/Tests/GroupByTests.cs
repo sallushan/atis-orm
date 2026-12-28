@@ -1,4 +1,4 @@
-﻿using Atis.SqlExpressionEngine.UnitTest.Metadata;
+using Atis.SqlExpressionEngine.UnitTest.Metadata;
 using System;
 using System.Linq.Expressions;
 
@@ -92,14 +92,14 @@ select a_1.Address as Add, (
 		from (
 				select a_2.Age as Col1
 				from Student as a_2
-				where (a_1.Address = a_2.Address)
+				where ((a_1.Address = a_2.Address) or ((a_1.Address is null) and (a_2.Address is null)))
 			) as a_3
 	) as Total, (
 		select max(a_5.Col1) as Col1
 		from (
 				select a_4.Age as Col1
 				from Student as a_4
-				where (a_1.Address = a_4.Address)
+				where ((a_1.Address = a_4.Address) or ((a_1.Address is null) and (a_4.Address is null)))
 			) as a_5
 	) as Hi
 from Student as a_1
@@ -552,7 +552,7 @@ select a_3.Id as Id, a_3.Age as Age, a_3.FirstName as FirstName, a_3.LastName as
 			outer apply (
 				select top (1) a_4.ID as Id, a_4.AGE as Age, a_4.FRST_NM as FirstName, a_4.LAST_NM as LastName, a_4.MID_INIT as MiddleInitial
 				from dbo.Person as a_4
-				where (a_2.Col1 = a_4.FRST_NM)
+				where ((a_2.Col1 = a_4.FRST_NM) or ((a_2.Col1 is null) and (a_4.FRST_NM is null)))
 				order by a_4.FRST_NM asc, a_4.LAST_NM asc
 			) as a_3
 ";
@@ -589,7 +589,7 @@ select top (1) a_4.FirstName as FirstName, a_4.FullName as FullName
 						select a_1.FRST_NM as FirstName, Concat(a_1.FRST_NM, ' ', a_1.MID_INIT, ' ', a_1.LAST_NM) as FullName
 						from dbo.Person as a_1
 					) as a_5
-				where (a_3.Col1 = a_5.FirstName)
+				where ((a_3.Col1 = a_5.FirstName) or ((a_3.Col1 is null) and (a_5.FirstName is null)))
 			) as a_4
 ";
             Test("Queryable Selecting Grouped Row Test-1", q.Expression, expectedResult);
@@ -615,7 +615,7 @@ select (
 							from dbo.Person as a_1
 							where ((a_1.MID_INIT = 'Q') and (a_1.AGE = 20))
 						) as a_3
-					where (a_2.LastName = a_3.LastName)
+					where ((a_2.LastName = a_3.LastName) or ((a_2.LastName is null) and (a_3.LastName is null)))
 				) as a_4
 		) as Col1
 	from (
@@ -633,7 +633,7 @@ select (
 							from dbo.Person as a_1
 							where ((a_1.MID_INIT = 'Q') and (a_1.AGE = 20))
 						) as a_3
-					where (a_2.LastName = a_3.LastName)
+					where ((a_2.LastName = a_3.LastName) or ((a_2.LastName is null) and (a_3.LastName is null)))
 				) as a_4
 		)) asc
 ";
@@ -662,7 +662,7 @@ select a_2.Style as Key, (
 					select a_4.Id as Id, a_4.Age as Age, a_4.Style as Style, a_4.PersonId as PersonId
 					from dbo.Person as a_3
 							inner join Shoes as a_4 on (a_3.Age = a_4.Age)
-					where (a_2.Style = a_4.Style)
+					where ((a_2.Style = a_4.Style) or ((a_2.Style is null) and (a_4.Style is null)))
 				) as a_5
 		) as Style, Count(1) as Count
 	from dbo.Person as a_1
@@ -684,7 +684,7 @@ select a_2.Style as Key, (
 select (
 			select top (1) a_2.LAST_NM as Col1
 			from dbo.Person as a_2
-			where (a_1.FRST_NM = a_2.FRST_NM)
+			where ((a_1.FRST_NM = a_2.FRST_NM) or ((a_1.FRST_NM is null) and (a_2.FRST_NM is null)))
 		) as Col1
 	from dbo.Person as a_1
 	group by a_1.FRST_NM
@@ -799,7 +799,7 @@ select a_2.Id as Id, a_3.Age as Age, a_3.Style as Style, Queryable: {
 								from dbo.Person as a_1
 							) as a_4
 								inner join Shoes as a_5 on (a_4.Age = a_5.Age)
-						where (((a_2.Id = a_4.Id) and (a_3.Style = a_5.Style)) and (a_3.Age = a_5.Age))
+						where (((a_2.Id = a_4.Id) and ((a_3.Style = a_5.Style) or ((a_3.Style is null) and (a_5.Style is null)))) and (a_3.Age = a_5.Age))
 					) as a_6
 			)
 		} as Values

@@ -22,7 +22,8 @@ public class LinqToSqlGroupAsQueryConversionTests
         [
             new TableColumn("employee_id", nameof(Employee.Id), true),
             new TableColumn("employee_name", nameof(Employee.Name)),
-            new TableColumn("department_id", nameof(Employee.DepartmentId))
+            new TableColumn("department_id", nameof(Employee.DepartmentId)),
+            new TableColumn("manager_id", nameof(Employee.ManagerId))
         ],
         new Dictionary<string, NavigationInfo>(),
         new Dictionary<string, LambdaExpression>());
@@ -64,7 +65,56 @@ public class LinqToSqlGroupAsQueryConversionTests
         var keyLink = Assert.IsType<SqlBinaryExpression>(conditions[0]);
         Assert.Equal(SqlExpressionType.AndAlso, keyLink.NodeType);
         AssertKeyLink(keyLink.Left, result.FromSource.Alias, rows.FromSource.Alias, "department_id");
-        AssertKeyLink(keyLink.Right, result.FromSource.Alias, rows.FromSource.Alias, "employee_name");
+        // Name is a string, so it can be null: it is linked null-safe
+        AssertNullSafeKeyLink(keyLink.Right, result.FromSource.Alias, rows.FromSource.Alias, "employee_name");
+    }
+
+    // ---- A null key is a group of its own ----
+
+    [Fact]
+    public void Convert_GroupOnANullableKey_LinksTheKeyNullSafe()
+    {
+        var result = Convert(Employees()
+            .GroupBy(e => e.ManagerId)
+            .Select(g => new { g.Key, Paid = g.Where(x => x.Id > 5).Count() }));
+
+        var rows = GroupRows(result);
+        AssertNullSafeKeyLink(Conditions(rows.WhereClause)[0], result.FromSource.Alias, rows.FromSource.Alias, "manager_id");
+    }
+
+    [Fact]
+    public void Convert_GroupOnAStringKey_LinksTheKeyNullSafe()
+    {
+        var result = Convert(Employees()
+            .GroupBy(e => e.Name)
+            .Select(g => new { g.Key, Paid = g.Where(x => x.Id > 5).Count() }));
+
+        var rows = GroupRows(result);
+        AssertNullSafeKeyLink(Conditions(rows.WhereClause)[0], result.FromSource.Alias, rows.FromSource.Alias, "employee_name");
+    }
+
+    [Fact]
+    public void Convert_GroupOnAKeyThatCannotBeNull_KeepsThePlainEquality()
+    {
+        // DepartmentId is an int: no null group can exist, so no IS NULL branch
+        var result = Convert(Groups().Select(g => new { g.Key, Paid = g.Where(x => x.Id > 5).Count() }));
+
+        var rows = GroupRows(result);
+        AssertKeyLink(Conditions(rows.WhereClause)[0], result.FromSource.Alias, rows.FromSource.Alias, "department_id");
+    }
+
+    [Fact]
+    public void Convert_CompositeKeyWithANullableMember_LinksOnlyThatMemberNullSafe()
+    {
+        var result = Convert(Employees()
+            .GroupBy(e => new { e.DepartmentId, e.ManagerId })
+            .Select(g => new { g.Key.ManagerId, Paid = g.Where(x => x.Id > 5).Count() }));
+
+        var rows = GroupRows(result);
+        var keyLink = Assert.IsType<SqlBinaryExpression>(Conditions(rows.WhereClause)[0]);
+        Assert.Equal(SqlExpressionType.AndAlso, keyLink.NodeType);
+        AssertKeyLink(keyLink.Left, result.FromSource.Alias, rows.FromSource.Alias, "department_id");
+        AssertNullSafeKeyLink(keyLink.Right, result.FromSource.Alias, rows.FromSource.Alias, "manager_id");
     }
 
     [Fact]
@@ -205,6 +255,16 @@ public class LinqToSqlGroupAsQueryConversionTests
         AssertColumn(link.Right, rowsAlias, columnName);
     }
 
+    // in C# the rows with a null key are a group of their own: the AST says "equal, two NULLs included" and the
+    // translator picks how to write it
+    private static void AssertNullSafeKeyLink(SqlExpression condition, Guid outerAlias, Guid rowsAlias, string columnName)
+    {
+        var link = Assert.IsType<SqlBinaryExpression>(condition);
+        Assert.Equal(SqlExpressionType.NullSafeEqual, link.NodeType);
+        AssertColumn(link.Left, outerAlias, columnName);
+        AssertColumn(link.Right, rowsAlias, columnName);
+    }
+
     private static void AssertColumn(SqlExpression expression, Guid alias, string columnName)
     {
         var column = Assert.IsType<SqlDataSourceColumnExpression>(expression);
@@ -216,5 +276,6 @@ public class LinqToSqlGroupAsQueryConversionTests
         public int Id { get; set; }
         public string Name { get; set; } = "";
         public int DepartmentId { get; set; }
+        public int? ManagerId { get; set; }
     }
 }

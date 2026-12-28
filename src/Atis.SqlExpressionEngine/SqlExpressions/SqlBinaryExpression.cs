@@ -24,7 +24,8 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                 SqlExpressionType.GreaterThanOrEqual,
                 SqlExpressionType.Equal,
                 SqlExpressionType.NotEqual,
-                SqlExpressionType.Coalesce
+                SqlExpressionType.Coalesce,
+                SqlExpressionType.NullSafeEqual
             };
         private static SqlExpressionType ValidateNodeType(SqlExpressionType nodeType)
             => _allowedTypes.Contains(nodeType)
@@ -124,6 +125,8 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                     return "or";
                 case SqlExpressionType.Coalesce:
                     return "??";
+                case SqlExpressionType.NullSafeEqual:
+                    return "is not distinct from";
                 default:
                     return "<opr>";
             }

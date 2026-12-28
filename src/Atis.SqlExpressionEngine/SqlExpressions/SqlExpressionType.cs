@@ -79,5 +79,10 @@
         /// <summary>A date-time built from year, month, day and optionally time parts.</summary>
         NewDateTime,
         ProjectedSubQuery,
+        /// <summary>
+        ///     Equal, where two NULLs also count as equal (C#'s <c>==</c> on nullable values). Each provider picks its
+        ///     spelling: <c>IS NOT DISTINCT FROM</c>, <c>&lt;=&gt;</c>, or <c>(a = b OR (a IS NULL AND b IS NULL))</c>.
+        /// </summary>
+        NullSafeEqual,
     }
 }
