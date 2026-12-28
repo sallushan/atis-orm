@@ -41,8 +41,14 @@ namespace Atis.SqlExpressionEngine.Preprocessors
             {
                 var source = visitedCall.Arguments[0];
 
-                if (visitedCall.Arguments[1] is UnaryExpression quote &&
-                    quote.Operand is LambdaExpression predicate)
+                // Queryable.All carries its lambda quoted; Enumerable.All (g.All(..) on a group, list.All(..) on a
+                // captured list) carries it as it is
+                var predicate = (visitedCall.Arguments[1] as UnaryExpression)?.Operand as LambdaExpression
+                                ?? visitedCall.Arguments[1] as LambdaExpression;
+                // an Enumerable.All over a local list (no lambda parameter in its source) is left as it is: only the
+                // IN pattern of a local list's Any is translated, and !Any(!..) is not that pattern
+                if (predicate != null &&
+                    (visitedCall.Method.DeclaringType != typeof(Enumerable) || ReadsALambdaParameter(source)))
                 {
                     // Invert predicate body
                     var notBody = Expression.Not(predicate.Body);
@@ -62,6 +68,31 @@ namespace Atis.SqlExpressionEngine.Preprocessors
 
 
             return visited;
+        }
+
+        private static bool ReadsALambdaParameter(Expression expression)
+        {
+            var finder = new ParameterFinder();
+            finder.Visit(expression);
+            return finder.Found;
+        }
+
+        private sealed class ParameterFinder : ExpressionVisitor
+        {
+            public bool Found { get; private set; }
+
+            public override Expression Visit(Expression node)
+            {
+                if (this.Found)
+                    return node;
+                return base.Visit(node);
+            }
+
+            protected override Expression VisitParameter(ParameterExpression node)
+            {
+                this.Found = true;
+                return node;
+            }
         }
     }
 }

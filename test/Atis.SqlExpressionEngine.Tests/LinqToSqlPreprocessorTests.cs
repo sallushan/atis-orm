@@ -64,15 +64,44 @@ public class LinqToSqlPreprocessorTests
     }
 
     [Fact]
-    public void AllToAny_EnumerableAllWithADirectLambda_IsLeftAlone()
+    public void AllToAny_EnumerableAllOverALocalList_IsLeftAlone()
     {
-        // Only the quoted (Queryable) form is rewritten. Enumerable.All carries its lambda unquoted.
+        // A captured list reads no lambda parameter: only the IN pattern of a local list's Any is translated, and
+        // !Any(!..) is not that pattern, so the All is left as it is.
         IEnumerable<int> numbers = new[] { 1, 2 };
         Expression<Func<bool>> tested = () => numbers.All(n => n > 0);
 
         var result = Run(new AllToAnyRewriterPreprocessor(), tested.Body);
 
         Assert.Same(tested.Body, result);
+    }
+
+    [Fact]
+    public void AllToAny_EnumerableAllOnAGroup_BecomesNotAnyOverTheNegatedPredicate()
+    {
+        // g.All(..) on a group is Enumerable.All with an unquoted lambda
+        var tested = Employees().GroupBy(e => e.Age).Select(g => g.All(x => x.Id > 1));
+
+        var result = Run(new AllToAnyRewriterPreprocessor(), tested.Expression);
+
+        Assert.DoesNotContain(Find<MethodCallExpression>(result), call => call.Method.Name == "All");
+        var any = Assert.Single(Find<MethodCallExpression>(result), call => call.Method.Name == "Any");
+        Assert.Equal(typeof(Enumerable), any.Method.DeclaringType);
+        Assert.IsAssignableFrom<ParameterExpression>(any.Arguments[0]);
+        var predicate = Assert.IsAssignableFrom<LambdaExpression>(any.Arguments[1]);
+        Assert.Equal(ExpressionType.Not, predicate.Body.NodeType);
+        Assert.Contains(Find<UnaryExpression>(result), not => not.NodeType == ExpressionType.Not && not.Operand == any);
+    }
+
+    [Fact]
+    public void AllToAny_EnumerableAllOnAFilteredGroup_IsRewritten()
+    {
+        var tested = Employees().GroupBy(e => e.Age).Select(g => g.Where(x => x.Name != "x").All(x => x.Id > 1));
+
+        var result = Run(new AllToAnyRewriterPreprocessor(), tested.Expression);
+
+        Assert.DoesNotContain(Find<MethodCallExpression>(result), call => call.Method.Name == "All");
+        Assert.Single(Find<MethodCallExpression>(result), call => call.Method.Name == "Any");
     }
 
     [Fact]
