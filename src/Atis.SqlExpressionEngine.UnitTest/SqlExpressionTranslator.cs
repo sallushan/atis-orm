@@ -868,6 +868,12 @@ namespace Atis.SqlExpressionEngine.UnitTest
 
         private string TranslateSqlBinaryExpression(SqlBinaryExpression sqlBinaryExpression)
         {
+            if (sqlBinaryExpression.NodeType == SqlExpressionType.NullSafeEqual)
+            {
+                var l = this.TranslateNonLogicalExpression(sqlBinaryExpression.Left);
+                var r = this.TranslateNonLogicalExpression(sqlBinaryExpression.Right);
+                return $"(({l} = {r}) or (({l} is null) and ({r} is null)))";
+            }
             if (sqlBinaryExpression.NodeType != SqlExpressionType.Coalesce)
             {
                 if (IsNull(sqlBinaryExpression.Right))
@@ -923,7 +929,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
             if (nt == SqlExpressionType.AndAlso || nt == SqlExpressionType.OrElse ||
                 nt == SqlExpressionType.GreaterThan || nt == SqlExpressionType.GreaterThanOrEqual ||
                 nt == SqlExpressionType.LessThan || nt == SqlExpressionType.LessThanOrEqual ||
-                nt == SqlExpressionType.Equal || nt == SqlExpressionType.NotEqual ||
+                nt == SqlExpressionType.Equal || nt == SqlExpressionType.NotEqual || nt == SqlExpressionType.NullSafeEqual ||
                 nt == SqlExpressionType.Like || nt == SqlExpressionType.LikeStartsWith || nt == SqlExpressionType.LikeEndsWith ||
                 nt == SqlExpressionType.LikePattern || nt == SqlExpressionType.LikeAny ||
                 nt == SqlExpressionType.InValues ||

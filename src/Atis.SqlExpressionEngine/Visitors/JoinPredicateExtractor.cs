@@ -180,6 +180,7 @@ namespace Atis.SqlExpressionEngine.Visitors
             switch (result.NodeType)
             {
                 case SqlExpressionType.Equal:
+                case SqlExpressionType.NullSafeEqual:
                 case SqlExpressionType.NotEqual:
                 case SqlExpressionType.GreaterThanOrEqual:
                 case SqlExpressionType.GreaterThan:

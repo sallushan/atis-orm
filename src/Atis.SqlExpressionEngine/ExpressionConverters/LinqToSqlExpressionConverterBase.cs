@@ -194,7 +194,8 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                             // need to convert the source query to derived table with grouping removed
                             var groupingExpression = selectCopy.GroupByClause;
                             selectCopy.RemoveGrouping();
-                            selectCopy.ApplyWhereMultipleFields(selectQuery.GroupByClause, groupingExpression);
+                            var keyType = childNodeType.GetGenericArguments()[0];
+                            selectCopy.ApplyWhere(this.CreateGroupKeyLink(selectQuery.GroupByClause, groupingExpression, keyType), useOrOperator: false);
                         }
                         var derivedTable = this.SqlFactory.ConvertSelectQueryToDeriveTable(selectCopy);
                         convertedExpression = derivedTable;
@@ -225,6 +226,62 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             }
             this.OnConversionCompletedByChild(childConverter, childNode, convertedExpression);
             return convertedExpression;
+        }
+
+        /// <summary>
+        ///     <para>
+        ///         Links the rows of a group read as a query to the outer group row: one condition per key member.
+        ///     </para>
+        ///     <para>
+        ///         In C# the rows whose key is null form a group of their own. In SQL <c>NULL = NULL</c> is not true,
+        ///         so a plain <c>=</c> would give that group no rows at all. A key member whose C# type can hold null
+        ///         is therefore linked with <see cref="SqlExpressionType.NullSafeEqual"/> (the translator picks how to
+        ///         write it); a member that cannot (e.g. <c>int</c>) keeps the plain <c>=</c>, which is simpler for the
+        ///         database to seek on. Only the AST knows the C# type, so this choice is made here.
+        ///     </para>
+        /// </summary>
+        private SqlExpression CreateGroupKeyLink(SqlExpression outerKey, SqlExpression innerKey, Type keyType)
+        {
+            var outerMembers = FlattenKey(outerKey, keyType);
+            var innerMembers = FlattenKey(innerKey, keyType);
+            if (outerMembers.Count != innerMembers.Count)
+                throw new InvalidOperationException($"Group key columns count {outerMembers.Count} does not match the group rows key columns count {innerMembers.Count}.");
+
+            SqlExpression link = null;
+            for (var i = 0; i < outerMembers.Count; i++)
+            {
+                var comparison = outerMembers[i].CanBeNull ? SqlExpressionType.NullSafeEqual : SqlExpressionType.Equal;
+                var condition = this.SqlFactory.CreateBinary(outerMembers[i].Expression, innerMembers[i].Expression, comparison);
+                link = link == null ? condition : this.SqlFactory.CreateBinary(link, condition, SqlExpressionType.AndAlso);
+            }
+            return link;
+        }
+
+        // the key shape's leaves in order, each with whether its C# member type can hold null; a member whose type
+        // cannot be found is treated as one that can (the null-safe link is correct either way, only longer)
+        private static List<(SqlExpression Expression, bool CanBeNull)> FlattenKey(SqlExpression keyShape, Type keyType)
+        {
+            var list = new List<(SqlExpression, bool)>();
+            Add(keyShape, keyType);
+            return list;
+
+            void Add(SqlExpression shape, Type type)
+            {
+                if (shape is SqlMemberInitExpression memberInit)
+                {
+                    foreach (var binding in memberInit.Bindings)
+                    {
+                        var memberType = type?.GetProperty(binding.MemberName)?.PropertyType
+                                         ?? type?.GetField(binding.MemberName)?.FieldType;
+                        Add(binding.SqlExpression, memberType);
+                    }
+                }
+                else
+                {
+                    var canBeNull = type == null || !type.IsValueType || Nullable.GetUnderlyingType(type) != null;
+                    list.Add((shape, canBeNull));
+                }
+            }
         }
 
         /// <inheritdoc />

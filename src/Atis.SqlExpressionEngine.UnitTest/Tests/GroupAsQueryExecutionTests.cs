@@ -73,6 +73,75 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         }
 
         [TestMethod]
+        public void The_group_of_rows_with_a_null_key_counts_its_rows()
+        {
+            var db = new OrmDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                SeedAll(db);
+                // no seeded row has a department: they all form the one group whose key is null. In SQL
+                // NULL = NULL is not true, so a plain key link used to count none of them.
+                var rows = db.CreateQuery<TestEntities.Employee>()
+                             .Where(e => e.LastName == Marker)
+                             .GroupBy(e => e.DepartmentId)
+                             .Select(g => new { g.Key, Paid = g.Where(x => x.Salary >= 50m).Count(), All = g.Count() })
+                             .ToList();
+
+                var group = rows.Single();
+                Assert.IsNull(group.Key);
+                Assert.AreEqual(6, group.All);
+                Assert.AreEqual(4, group.Paid);
+            });
+        }
+
+        [TestMethod]
+        public void A_nullable_key_link_is_written_as_equal_or_both_null_on_sql_server()
+        {
+            var db = new OrmDbContext();
+
+            var sql = db.TranslateToSql(db.CreateQuery<TestEntities.Employee>()
+                                          .GroupBy(e => e.DepartmentId)
+                                          .Select(g => new { g.Key, Paid = g.Where(x => x.Salary >= 50m).Count() }));
+
+            StringAssert.Matches(sql, new System.Text.RegularExpressions.Regex(
+                @"\(\(\w+\.\[DepartmentId\] = \w+\.\[DepartmentId\]\) OR \(\(\w+\.\[DepartmentId\] IS NULL\) AND \(\w+\.\[DepartmentId\] IS NULL\)\)\)"));
+        }
+
+        [TestMethod]
+        public void A_key_that_cannot_be_null_keeps_the_plain_equal()
+        {
+            var db = new OrmDbContext();
+
+            var sql = db.TranslateToSql(db.CreateQuery<TestEntities.Employee>()
+                                          .GroupBy(e => e.EmployeeId)
+                                          .Select(g => new { g.Key, Paid = g.Where(x => x.Salary >= 50m).Count() }));
+
+            StringAssert.Matches(sql, new System.Text.RegularExpressions.Regex(@"\(\w+\.\[EmployeeId\] = \w+\.\[EmployeeId\]\)"));
+            Assert.IsFalse(sql.Contains("IS NULL"), sql);
+        }
+
+        [TestMethod]
+        public void A_composite_key_with_a_null_member_counts_its_rows()
+        {
+            var db = new OrmDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                SeedAll(db);
+
+                var rows = db.CreateQuery<TestEntities.Employee>()
+                             .Where(e => e.LastName == Marker)
+                             .GroupBy(e => new { e.DepartmentId, e.FirstName })
+                             .Select(g => new { g.Key.FirstName, Paid = g.Where(x => x.Salary >= 50m).Count() })
+                             .ToList()
+                             .Select(x => $"{x.FirstName}:{x.Paid}")
+                             .OrderBy(x => x, StringComparer.Ordinal)
+                             .ToArray();
+
+                CollectionAssert.AreEqual(new[] { "Ann:3", "Bob:1", "Cy:0" }, rows);
+            });
+        }
+
+        [TestMethod]
         public void A_having_on_the_groups_does_not_reach_the_group_rows()
         {
             var db = new OrmDbContext();

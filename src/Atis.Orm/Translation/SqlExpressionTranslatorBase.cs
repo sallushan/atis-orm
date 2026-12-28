@@ -646,6 +646,12 @@ namespace Atis.Orm.Translation
                 return;
             }
 
+            if (node.NodeType == SqlExpressionType.NullSafeEqual)
+            {
+                this.TranslateNullSafeEqual(node.Left, node.Right);
+                return;
+            }
+
             if (node.NodeType == SqlExpressionType.Equal || node.NodeType == SqlExpressionType.NotEqual)
             {
                 var isEqual = node.NodeType == SqlExpressionType.Equal;
@@ -693,6 +699,30 @@ namespace Atis.Orm.Translation
                 this.TranslateAsNonLogicalExpression(node.Right);
             }
             this.Append(")");
+        }
+
+        /// <summary>
+        ///     <para>
+        ///         Translates an equality where two NULLs also count as equal
+        ///         (<see cref="SqlExpressionType.NullSafeEqual"/>).
+        ///     </para>
+        ///     <para>
+        ///         Writes <c>((left = right) OR ((left IS NULL) AND (right IS NULL)))</c>, which every database
+        ///         understands. Override it for a shorter spelling the database has, e.g. <c>left IS NOT DISTINCT FROM
+        ///         right</c> (PostgreSQL, SQL Server 2022) or <c>left &lt;=&gt; right</c> (MySQL).
+        ///     </para>
+        /// </summary>
+        protected virtual void TranslateNullSafeEqual(SqlExpression left, SqlExpression right)
+        {
+            this.Append("((");
+            this.TranslateAsNonLogicalExpression(left);
+            this.Append(" = ");
+            this.TranslateAsNonLogicalExpression(right);
+            this.Append(") OR (");
+            this.TranslateNullTest(left, isEqual: true);
+            this.Append(" AND ");
+            this.TranslateNullTest(right, isEqual: true);
+            this.Append("))");
         }
 
         /// <summary>
@@ -828,6 +858,7 @@ namespace Atis.Orm.Translation
                    nt == SqlExpressionType.LessThanOrEqual ||
                    nt == SqlExpressionType.Equal ||
                    nt == SqlExpressionType.NotEqual ||
+                   nt == SqlExpressionType.NullSafeEqual ||
                    nt == SqlExpressionType.Like ||
                    nt == SqlExpressionType.LikeStartsWith ||
                    nt == SqlExpressionType.LikeEndsWith ||
