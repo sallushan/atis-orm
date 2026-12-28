@@ -153,6 +153,41 @@ public class LinqToSqlServicesLeftoversTests
     }
 
     [Fact]
+    public void ExistsToQuery_ANotExistsAtTheTop_BecomesAQueryWithTheConditionAsItsOnlyColumn()
+    {
+        // All(pred) at the top is !Any(!pred): the root is NOT EXISTS
+        var any = Expression.Call(typeof(Queryable), nameof(Queryable.Any), [typeof(Employee)], Employees().Where(e => e.Id > 1).Expression);
+        var notExists = new SqlNotExpression(Assert.IsType<SqlExistsExpression>(ConvertExpression(any)));
+        var postprocessor = new ExistsToQueryPostprocessor(Factory);
+
+        var result = Assert.IsType<SqlDerivedTableExpression>(postprocessor.Postprocess(notExists));
+
+        var standalone = Assert.IsType<SqlStandaloneSelectExpression>(result.FromSource.QuerySource);
+        Assert.Same(notExists, Assert.Single(standalone.SelectList).ColumnExpression);
+        Assert.Same(result, postprocessor.Postprocess(result));
+    }
+
+    [Fact]
+    public void ExistsToQuery_ADoubleNotOverExists_IsWrappedToo()
+    {
+        var any = Expression.Call(typeof(Queryable), nameof(Queryable.Any), [typeof(Employee)], Employees().Expression);
+        var notNotExists = new SqlNotExpression(new SqlNotExpression(Assert.IsType<SqlExistsExpression>(ConvertExpression(any))));
+
+        var result = Assert.IsType<SqlDerivedTableExpression>(new ExistsToQueryPostprocessor(Factory).Postprocess(notNotExists));
+
+        var standalone = Assert.IsType<SqlStandaloneSelectExpression>(result.FromSource.QuerySource);
+        Assert.Same(notNotExists, Assert.Single(standalone.SelectList).ColumnExpression);
+    }
+
+    [Fact]
+    public void ExistsToQuery_ANotOverSomethingElse_IsLeftAlone()
+    {
+        var not = new SqlNotExpression(new SqlLiteralExpression(true));
+
+        Assert.Same(not, new ExistsToQueryPostprocessor(Factory).Postprocess(not));
+    }
+
+    [Fact]
     public void ExistsToQuery_AQuery_IsLeftAlone()
     {
         var query = ConvertQuery(Employees().Where(e => e.Id > 1));
