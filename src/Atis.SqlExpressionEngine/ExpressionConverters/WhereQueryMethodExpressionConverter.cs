@@ -75,8 +75,11 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         {
             var predicate = arguments[0];
             bool useOrOperator = this.Expression.Method.Name == nameof(QueryExtensions.WhereOr) || this.Expression.Method.Name == nameof(QueryExtensions.HavingOr);
+            // a condition on the groups goes to HAVING. The lambda parameter tells: groups.OrderBy(..).Where(g => ..)
+            // reads groups too, even though its source is not the GroupBy call itself.
             if (this.Expression.Method.Name == nameof(QueryExtensions.Having) || this.Expression.Method.Name == nameof(QueryExtensions.HavingOr)
-                   || (this.Expression.Arguments[0] is MethodCallExpression methodCall && methodCall.Method.Name == nameof(Queryable.GroupBy)))
+                   || (this.Expression.Arguments[0] is MethodCallExpression methodCall && methodCall.Method.Name == nameof(Queryable.GroupBy))
+                   || (this.Expression.TryGetArgLambdaParameter(argIndex: 1, paramIndex: 0, out var groupParameter) && this.ReflectionService.IsGroupingType(groupParameter.Type)))
                 sqlQuery.ApplyHaving(predicate, useOrOperator);
             else
                 sqlQuery.ApplyWhere(predicate, useOrOperator);
