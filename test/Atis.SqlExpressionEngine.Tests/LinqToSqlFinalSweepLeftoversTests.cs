@@ -524,6 +524,27 @@ public class LinqToSqlFinalSweepLeftoversTests
     };
 
     [Fact]
+    public void ToString_SkipWithoutTake_WritesTheOffset()
+    {
+        var query = Employees().OrderBy(e => e.Id).Skip(5);
+
+        var text = Convert(query).ToString();
+
+        Assert.Contains("offset 5 rows", text);
+        Assert.DoesNotContain("fetch next", text);
+    }
+
+    [Fact]
+    public void ToString_SkipThenTake_WritesOffsetAndFetch()
+    {
+        var query = Employees().OrderBy(e => e.Id).Skip(5).Take(10);
+
+        var text = Convert(query).ToString();
+
+        Assert.Contains("offset 5 rows fetch next 10 rows only", text);
+    }
+
+    [Fact]
     public void ToString_ConvertedQuery_WritesEveryClause()
     {
         var provider = Provider;

@@ -1,4 +1,4 @@
-﻿using Atis.SqlExpressionEngine.Internal;
+using Atis.SqlExpressionEngine.Internal;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -224,9 +224,12 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
             else
                 orderByClause = string.Empty;
             string paging = string.Empty;
-            if (RowOffset != null && RowsPerPage != null)
+            // same rule as the translator: Skip alone still needs OFFSET, Take after Skip adds FETCH NEXT
+            if (RowOffset != null || RowsPerPage != null)
             {
-                paging = $"\r\noffset {RowOffset} rows fetch next {RowsPerPage} rows only";
+                paging = $"\r\noffset {RowOffset ?? 0} rows";
+                if (RowsPerPage != null)
+                    paging += $" fetch next {RowsPerPage} rows only";
             }
             string selectClause = string.Empty;
             if (!string.IsNullOrWhiteSpace(selectList))
