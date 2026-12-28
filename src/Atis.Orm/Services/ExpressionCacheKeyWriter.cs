@@ -237,7 +237,10 @@ namespace Atis.Orm.Services
                         var call = (MethodCallExpression)node;
                         this.Id(call.Method);
                         this.Write(call.Object);
-                        this.List(call.Arguments);
+                        if (IsRowCountMethod(call.Method))
+                            this.WriteRowCountArguments(call.Arguments);
+                        else
+                            this.List(call.Arguments);
                         break;
                     }
                 case ExpressionType.Lambda:
@@ -356,6 +359,120 @@ namespace Atis.Orm.Services
             {
                 this.Id(initializers[i].AddMethod);
                 this.List(initializers[i].Arguments);
+            }
+        }
+
+        /// <summary>
+        ///     Skip, Take, Top and Paging. The engine copies their counts into the query as plain numbers
+        ///     (<c>OFFSET 2 ROWS</c>, <c>TOP (5)</c>), not as parameters, so a count is never rebound on a cache hit.
+        /// </summary>
+        private static bool IsRowCountMethod(MethodInfo method)
+        {
+            var declaringType = method.DeclaringType;
+            if (declaringType != typeof(Queryable) && declaringType != typeof(Enumerable) && declaringType != typeof(SqlExpressionEngine.QueryExtensions))
+                return false;
+            switch (method.Name)
+            {
+                case nameof(Queryable.Skip):
+                case nameof(Queryable.Take):
+                case nameof(SqlExpressionEngine.QueryExtensions.Top):
+                case nameof(SqlExpressionEngine.QueryExtensions.Paging):
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        ///     Writes the arguments of a row count method. A count read from variables (written inside a lambda, so
+        ///     it stays <c>closure.count</c> instead of becoming a constant) is written with its value as well:
+        ///     the number is frozen into the compiled query, so two values are two compiled queries, exactly as
+        ///     two constants are. A count that cannot be read here makes the query not cacheable rather than let
+        ///     another value's SQL run.
+        /// </summary>
+        private void WriteRowCountArguments(IReadOnlyList<Expression> arguments)
+        {
+            this.Number(arguments.Count);
+            for (var i = 0; i < arguments.Count; i++)
+            {
+                var argument = arguments[i];
+                this.Write(argument);
+                if (i == 0 || argument is ConstantExpression || argument.Type != typeof(int))
+                    continue;
+                if (TryReadCount(argument, out var count))
+                {
+                    this.sb.Append('K');
+                    this.Number(count);
+                }
+                else if (!ParameterFinder.Contains(argument))
+                    this.notCacheable = true;
+                // a count that reads a lambda parameter (a column) is part of the shape; the engine decides on it
+            }
+        }
+
+        /// <summary>Reads a count made of constants, captured variables, conversions and integer arithmetic.</summary>
+        private static bool TryReadCount(Expression expression, out int count)
+        {
+            count = 0;
+            if (!TryRead(expression, out var value) || !(value is int number))
+                return false;
+            count = number;
+            return true;
+        }
+
+        private static bool TryRead(Expression expression, out object value)
+        {
+            value = null;
+            switch (expression)
+            {
+                case ConstantExpression constant:
+                    value = constant.Value;
+                    return true;
+                case MemberExpression member when member.Member is FieldInfo || member.Member is PropertyInfo:
+                    object container = null;
+                    if (member.Expression != null && (!TryRead(member.Expression, out container) || container is null))
+                        return false;
+                    value = member.Member is FieldInfo field ? field.GetValue(container) : ((PropertyInfo)member.Member).GetValue(container);
+                    return true;
+                case UnaryExpression unary when (unary.NodeType == ExpressionType.Convert || unary.NodeType == ExpressionType.ConvertChecked) && unary.Method is null:
+                    if (!TryRead(unary.Operand, out var operand) || operand is null || !(operand is IConvertible))
+                        return false;
+                    value = System.Convert.ChangeType(operand, unary.Type, CultureInfo.InvariantCulture);
+                    return true;
+                case BinaryExpression binary when binary.Type == typeof(int) && binary.Method is null:
+                    if (!TryRead(binary.Left, out var left) || !TryRead(binary.Right, out var right) || !(left is int l) || !(right is int r))
+                        return false;
+                    switch (binary.NodeType)
+                    {
+                        case ExpressionType.Add: value = l + r; return true;
+                        case ExpressionType.Subtract: value = l - r; return true;
+                        case ExpressionType.Multiply: value = l * r; return true;
+                        case ExpressionType.Divide when r != 0: value = l / r; return true;
+                        case ExpressionType.Modulo when r != 0: value = l % r; return true;
+                        default: return false;
+                    }
+                default:
+                    return false;
+            }
+        }
+
+        private sealed class ParameterFinder : ExpressionVisitor
+        {
+            private bool found;
+
+            public static bool Contains(Expression expression)
+            {
+                var finder = new ParameterFinder();
+                finder.Visit(expression);
+                return finder.found;
+            }
+
+            public override Expression Visit(Expression node) => this.found ? node : base.Visit(node);
+
+            protected override Expression VisitParameter(ParameterExpression node)
+            {
+                this.found = true;
+                return node;
             }
         }
 
