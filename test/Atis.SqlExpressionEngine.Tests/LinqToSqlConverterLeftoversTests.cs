@@ -789,20 +789,30 @@ public class LinqToSqlConverterLeftoversTests
         Assert.Equal("m", Assert.IsType<SqlLiteralExpression>(predicate.Right).LiteralValue);
     }
 
-    [Theory]
-    [InlineData(ExpressionType.LessThan, SqlExpressionType.LessThan)]                  // should be <=: Compare(a, b) < 1 holds for a == b too
-    [InlineData(ExpressionType.LessThanOrEqual, SqlExpressionType.LessThan)]           // should be always true: Compare(a, b) <= 1 always holds
-    [InlineData(ExpressionType.GreaterThan, SqlExpressionType.GreaterThan)]            // should be always false: Compare(a, b) > 1 never holds
-    public void Convert_CompareToAgainstOne_PinsTheCurrentMappingThatDisagreesWithCSharp(ExpressionType operation, SqlExpressionType current)
+    [Fact]
+    public void Convert_CompareToLessThanOne_IsLessThanOrEqual()
     {
-        // Finding: against the constant 1, '<' '<=' and '>' are mapped as if the constant were 0 or as the strict
-        // form. string.Compare returns -1, 0 or 1, so 'Compare(a, b) < 1' means a <= b, '<= 1' is always true and
-        // '> 1' is never true. The current output is pinned here.
+        // string.Compare gives -1, 0 or 1, so 'Compare(a, b) < 1' holds for a == b too. It used to be mapped to '<'.
+        var result = Convert(Employees().Where(CompareToPredicate(ExpressionType.LessThan, 1)));
+
+        var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(SqlExpressionType.LessThanOrEqual, predicate.NodeType);
+        AssertColumn(predicate.Left, result.FromSource.Alias, "employee_name");
+    }
+
+    [Theory]
+    [InlineData(ExpressionType.LessThanOrEqual, 1)]     // always holds; used to be mapped to '<'
+    [InlineData(ExpressionType.GreaterThan, 0)]         // never holds; used to be mapped to '>'
+    public void Convert_CompareToAgainstOneThatAlwaysOrNeverHolds_IsAConstantPredicate(ExpressionType operation, int right)
+    {
         var result = Convert(Employees().Where(CompareToPredicate(operation, 1)));
 
         var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
-        Assert.Equal(current, predicate.NodeType);
+        Assert.Equal(SqlExpressionType.Equal, predicate.NodeType);
+        Assert.Equal(1, Assert.IsType<SqlLiteralExpression>(predicate.Left).LiteralValue);
+        Assert.Equal(right, Assert.IsType<SqlLiteralExpression>(predicate.Right).LiteralValue);
     }
+
 
     [Fact]
     public void CompareToFactory_DeclinesAConstantOtherThanZeroOrOne()
