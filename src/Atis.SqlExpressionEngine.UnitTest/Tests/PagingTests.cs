@@ -24,6 +24,21 @@ offset 10 rows fetch next 10 rows only";
         }
 
         [TestMethod]
+        public void Skip_without_Take_writes_an_offset_with_no_fetch()
+        {
+            IQueryable<Student> s = new Queryable<Student>(new QueryProvider());
+            var q = s.OrderBy(x => x.Name)
+                        .Select(x => new { x.Name, Id = x.StudentId })
+                        .Skip(3);
+            string expectedResult = @"
+select	a_1.Name as Name, a_1.StudentId as Id
+from	Student as a_1
+order by a_1.Name asc
+offset 3 rows";
+            Test("Skip Without Take Test", q.Expression, expectedResult);
+        }
+
+        [TestMethod]
         public void Paging_using_Skip_and_Take_methods()
         {
             int pageNumber = 5;
