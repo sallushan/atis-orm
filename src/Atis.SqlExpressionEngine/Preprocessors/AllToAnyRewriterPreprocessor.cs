@@ -89,14 +89,6 @@ namespace Atis.SqlExpressionEngine.Preprocessors
             return finder.Found;
         }
 
-        // a captured query or list, or a collection navigation, is a row source, not a value; string and byte[] are
-        // sequences too, but they are column values
-        private static bool CanBeNull(Type type)
-            => Nullable.GetUnderlyingType(type) != null ||
-               type == typeof(string) ||
-               type == typeof(byte[]) ||
-               (!type.IsValueType && !typeof(System.Collections.IEnumerable).IsAssignableFrom(type));
-
         private sealed class NullableMemberFinder : ExpressionVisitor
         {
             public bool Found { get; private set; }
@@ -110,7 +102,7 @@ namespace Atis.SqlExpressionEngine.Preprocessors
 
             protected override Expression VisitMember(MemberExpression node)
             {
-                if (CanBeNull(node.Type))
+                if (Internal.ClrNullability.CanBeNull(node.Type))
                 {
                     this.Found = true;
                     return node;

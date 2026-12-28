@@ -866,13 +866,35 @@ namespace Atis.SqlExpressionEngine.UnitTest
                    && sqlLiteralExpression.LiteralValue == null;
         }
 
+        private static bool IsNeverNull(SqlExpression sqlExpression)
+            => (sqlExpression is SqlLiteralExpression literal && literal.LiteralValue != null) ||
+               sqlExpression is SqlParameterExpression;
+
         private string TranslateSqlBinaryExpression(SqlBinaryExpression sqlBinaryExpression)
         {
-            if (sqlBinaryExpression.NodeType == SqlExpressionType.NullSafeEqual)
+            if (sqlBinaryExpression.NodeType == SqlExpressionType.NullSafeEqual || sqlBinaryExpression.NodeType == SqlExpressionType.NullSafeNotEqual)
             {
+                // same choices as the production translator; a parameter is written in its has-value spelling
+                var isEqual = sqlBinaryExpression.NodeType == SqlExpressionType.NullSafeEqual;
+                if (IsNull(sqlBinaryExpression.Right))
+                    return $"({this.Translate(sqlBinaryExpression.Left)} {(isEqual ? "is null" : "is not null")})";
+                if (IsNull(sqlBinaryExpression.Left))
+                    return $"({this.Translate(sqlBinaryExpression.Right)} {(isEqual ? "is null" : "is not null")})";
                 var l = this.TranslateNonLogicalExpression(sqlBinaryExpression.Left);
                 var r = this.TranslateNonLogicalExpression(sqlBinaryExpression.Right);
-                return $"(({l} = {r}) or (({l} is null) and ({r} is null)))";
+                var leftNeverNull = IsNeverNull(sqlBinaryExpression.Left);
+                var rightNeverNull = IsNeverNull(sqlBinaryExpression.Right);
+                if (isEqual)
+                    return leftNeverNull || rightNeverNull
+                        ? $"({l} = {r})"
+                        : $"(({l} = {r}) or (({l} is null) and ({r} is null)))";
+                if (leftNeverNull && rightNeverNull)
+                    return $"({l} <> {r})";
+                if (rightNeverNull)
+                    return $"(({l} <> {r}) or ({l} is null))";
+                if (leftNeverNull)
+                    return $"(({l} <> {r}) or ({r} is null))";
+                return $"((({l} <> {r}) or ({l} is null) or ({r} is null)) and not (({l} is null) and ({r} is null)))";
             }
             if (sqlBinaryExpression.NodeType != SqlExpressionType.Coalesce)
             {
@@ -929,7 +951,7 @@ namespace Atis.SqlExpressionEngine.UnitTest
             if (nt == SqlExpressionType.AndAlso || nt == SqlExpressionType.OrElse ||
                 nt == SqlExpressionType.GreaterThan || nt == SqlExpressionType.GreaterThanOrEqual ||
                 nt == SqlExpressionType.LessThan || nt == SqlExpressionType.LessThanOrEqual ||
-                nt == SqlExpressionType.Equal || nt == SqlExpressionType.NotEqual || nt == SqlExpressionType.NullSafeEqual ||
+                nt == SqlExpressionType.Equal || nt == SqlExpressionType.NotEqual || nt == SqlExpressionType.NullSafeEqual || nt == SqlExpressionType.NullSafeNotEqual ||
                 nt == SqlExpressionType.Like || nt == SqlExpressionType.LikeStartsWith || nt == SqlExpressionType.LikeEndsWith ||
                 nt == SqlExpressionType.LikePattern || nt == SqlExpressionType.LikeAny ||
                 nt == SqlExpressionType.InValues ||

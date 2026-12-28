@@ -134,6 +134,79 @@ public class LinqToSqlPreprocessorTests
         public byte[]? Content { get; set; }
     }
 
+    // ---- NullSafeNegation ----
+
+    private static Expression WhereBody(Expression result)
+    {
+        var where = Assert.Single(Find<MethodCallExpression>(result), call => call.Method.Name == "Where");
+        return Assert.IsAssignableFrom<LambdaExpression>(((UnaryExpression)where.Arguments[1]).Operand).Body;
+    }
+
+    [Fact]
+    public void NullSafeNegation_ANegatedComparisonOnANullable_IsTheOppositeComparisonOrNull()
+    {
+        var cutoff = new DateTime(2020, 1, 1);
+        var tested = Employees().Where(e => !(e.CreatedOn > cutoff));
+
+        var body = WhereBody(Run(new NullSafeNegationPreprocessor(), tested.Expression));
+
+        // e.CreatedOn <= cutoff || e.CreatedOn == null; the converted cutoff is never null, so it has no test
+        var or = Assert.IsAssignableFrom<BinaryExpression>(body);
+        Assert.Equal(ExpressionType.OrElse, or.NodeType);
+        Assert.Equal(ExpressionType.LessThanOrEqual, or.Left.NodeType);
+        var isNull = Assert.IsAssignableFrom<BinaryExpression>(or.Right);
+        Assert.Equal(ExpressionType.Equal, isNull.NodeType);
+        Assert.Null(Assert.IsAssignableFrom<ConstantExpression>(isNull.Right).Value);
+    }
+
+    [Fact]
+    public void NullSafeNegation_ANegatedEquality_BecomesNotEqual()
+    {
+        var tested = Employees().Where(e => !(e.Name == "a"));
+
+        var body = WhereBody(Run(new NullSafeNegationPreprocessor(), tested.Expression));
+
+        Assert.Equal(ExpressionType.NotEqual, body.NodeType);
+    }
+
+    [Fact]
+    public void NullSafeNegation_ANegatedAnd_IsPushedDownToBothSides()
+    {
+        var tested = Employees().Where(e => !(e.Name == "a" && e.Age > 1));
+
+        var body = WhereBody(Run(new NullSafeNegationPreprocessor(), tested.Expression));
+
+        // !(a && b) is !a || !b; the int side cannot be NULL and keeps its plain Not
+        var or = Assert.IsAssignableFrom<BinaryExpression>(body);
+        Assert.Equal(ExpressionType.OrElse, or.NodeType);
+        Assert.Equal(ExpressionType.NotEqual, or.Left.NodeType);
+        Assert.Equal(ExpressionType.Not, or.Right.NodeType);
+    }
+
+    [Fact]
+    public void NullSafeNegation_ADoubleNegation_IsDropped()
+    {
+        var tested = Employees().Where(e => !!(e.CreatedOn > DateTime.MinValue));
+
+        var body = WhereBody(Run(new NullSafeNegationPreprocessor(), tested.Expression));
+
+        Assert.Equal(ExpressionType.GreaterThan, body.NodeType);
+    }
+
+    [Theory]
+    [InlineData("int comparison")]
+    [InlineData("method call")]
+    public void NullSafeNegation_ANegationThatCannotReadANull_IsLeftAlone(string kind)
+    {
+        var tested = kind == "int comparison"
+            ? Employees().Where(e => !(e.Age > 1))
+            : Employees().Where(e => !e.Name.StartsWith("a"));
+
+        var result = Run(new NullSafeNegationPreprocessor(), tested.Expression);
+
+        Assert.Same(tested.Expression, result);
+    }
+
     [Fact]
     public void AllToAny_ACheckThatCannotReadANull_KeepsThePlainNot()
     {
@@ -1771,6 +1844,7 @@ public class LinqToSqlPreprocessorTests
     {
         yield return Entry("AllToAny", () => new AllToAnyRewriterPreprocessor());
         yield return Entry("GroupLambda", () => new GroupLambdaRewriterPreprocessor());
+        yield return Entry("NullSafeNegation", () => new NullSafeNegationPreprocessor());
         yield return Entry("ConvertReplacement", () => new ConvertExpressionReplacementPreprocessor());
         yield return Entry("InValues", () => InValuesPreprocessor());
         yield return Entry("NavigationNull", () => NullEquality(DepartmentModel()));

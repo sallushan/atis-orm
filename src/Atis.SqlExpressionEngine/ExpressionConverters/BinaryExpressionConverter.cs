@@ -1,5 +1,6 @@
 ﻿using Atis.Expressions;
 using Atis.SqlExpressionEngine.Abstractions;
+using Atis.SqlExpressionEngine.Internal;
 using Atis.SqlExpressionEngine.SqlExpressions;
 using System;
 using System.Collections.Generic;
@@ -96,8 +97,31 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                 // MySQL and SQLite add the strings as numbers.
                 return this.CreateConcat(left, right);
             }
-            SqlBinaryExpression result = this.SqlFactory.CreateBinary(left, right, this.GetSqlExpressionType(this.Expression.NodeType));
+            var nodeType = this.ToNullSafeComparison(this.GetSqlExpressionType(this.Expression.NodeType));
+            SqlBinaryExpression result = this.SqlFactory.CreateBinary(left, right, nodeType);
             return result;
+        }
+
+        /// <summary>
+        ///     <para>
+        ///         C# compares NULLs as values: <c>null != 1</c> is true. In SQL it is NULL, so
+        ///         <c>WHERE e.ManagerId &lt;&gt; 1</c> dropped the rows with no manager. A <c>!=</c> with a side that can
+        ///         be NULL becomes the neutral <see cref="SqlExpressionType.NullSafeNotEqual"/>, and the translator
+        ///         picks the SQL (<c>(e.ManagerId &lt;&gt; 1 OR e.ManagerId IS NULL)</c>). Decided from the C# types
+        ///         only (see <see cref="ClrNullability"/>).
+        ///     </para>
+        ///     <para>
+        ///         <c>==</c> stays SQL's <c>=</c>. With a NULL literal or parameter the translator already writes
+        ///         <c>IS NULL</c>; between two columns, two NULLs do not match, as in a join on keys (a NULL foreign key
+        ///         matches nothing), and the key correlations and navigation joins keep a plain, indexable <c>=</c>.
+        ///     </para>
+        /// </summary>
+        private SqlExpressionType ToNullSafeComparison(SqlExpressionType nodeType)
+        {
+            if (nodeType == SqlExpressionType.NotEqual &&
+                (ClrNullability.CanBeNull(this.Expression.Left) || ClrNullability.CanBeNull(this.Expression.Right)))
+                return SqlExpressionType.NullSafeNotEqual;
+            return nodeType;
         }
 
         private SqlExpression CreateConcat(SqlExpression left, SqlExpression right)

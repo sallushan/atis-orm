@@ -39,7 +39,7 @@
 select	a_1.RowId as RowId, a_1.InvoiceId as InvoiceId, a_1.InvoiceDate as InvoiceDate, a_1.Description as Description, a_1.CustomerId as CustomerId, a_1.DueDate as DueDate
 	from	Invoice as a_1
 		inner join Customer as NavCustomer_2 on (NavCustomer_2.RowId = a_1.CustomerId)
-	where	(a_1.DueDate >= a_1.InvoiceDate) and not ((NavCustomer_2.Status = 'Disabled') or (NavCustomer_2.Status = 'Blocked'))
+	where	(a_1.DueDate >= a_1.InvoiceDate) and (((NavCustomer_2.Status <> 'Disabled') or (NavCustomer_2.Status is null)) and ((NavCustomer_2.Status <> 'Blocked') or (NavCustomer_2.Status is null)))
 ";
             Test("Specification With Constructor Arguments Test", q.Expression, expectedResult);
         }

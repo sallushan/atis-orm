@@ -304,7 +304,7 @@ public class LinqToSqlSqlExpressionLeftoversTests
         AssertCorrelation(join, result.FromSource.Alias);
         var inner = Assert.IsType<SqlDerivedTableExpression>(join.QuerySource);
         var filter = Assert.IsType<SqlBinaryExpression>(Assert.Single(inner.WhereClause.FilterConditions).Predicate);
-        Assert.Equal(SqlExpressionType.NotEqual, filter.NodeType);
+        Assert.Equal(SqlExpressionType.NullSafeNotEqual, filter.NodeType);
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public class LinqToSqlSqlExpressionLeftoversTests
         var join = Assert.Single(result.Joins);
         AssertCorrelation(join, result.FromSource.Alias);
         var inner = Assert.IsType<SqlDerivedTableExpression>(join.QuerySource);
-        Assert.Equal(SqlExpressionType.NotEqual, Assert.Single(inner.WhereClause.FilterConditions).Predicate.NodeType);
+        Assert.Equal(SqlExpressionType.NullSafeNotEqual, Assert.Single(inner.WhereClause.FilterConditions).Predicate.NodeType);
     }
 
     [Fact]
@@ -326,7 +326,7 @@ public class LinqToSqlSqlExpressionLeftoversTests
         var join = Assert.Single(result.Joins);
         AssertCorrelation(join, result.FromSource.Alias);
         var inner = Assert.IsType<SqlDerivedTableExpression>(join.QuerySource);
-        Assert.Equal(SqlExpressionType.NotEqual, Assert.Single(inner.WhereClause.FilterConditions).Predicate.NodeType);
+        Assert.Equal(SqlExpressionType.NullSafeNotEqual, Assert.Single(inner.WhereClause.FilterConditions).Predicate.NodeType);
     }
 
     [Fact]

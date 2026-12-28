@@ -182,6 +182,7 @@ namespace Atis.SqlExpressionEngine.Visitors
                 case SqlExpressionType.Equal:
                 case SqlExpressionType.NullSafeEqual:
                 case SqlExpressionType.NotEqual:
+                case SqlExpressionType.NullSafeNotEqual:
                 case SqlExpressionType.GreaterThanOrEqual:
                 case SqlExpressionType.GreaterThan:
                 case SqlExpressionType.LessThanOrEqual:

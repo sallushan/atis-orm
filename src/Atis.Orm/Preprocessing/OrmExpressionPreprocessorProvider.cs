@@ -32,6 +32,7 @@ namespace Atis.Orm.Preprocessing
             var convertPreprocessor = new ConvertExpressionReplacementPreprocessor();
             var allToAnyRewriterPreprocessor = new AllToAnyRewriterPreprocessor();
             var groupLambdaRewriterPreprocessor = new GroupLambdaRewriterPreprocessor();
+            var nullSafeNegationPreprocessor = new NullSafeNegationPreprocessor();
             var inValuesReplacementPreprocessor = new InValuesExpressionReplacementPreprocessor(expressionEvaluator);
             var methodInterfaceTypeReplacementPreprocessor = new QueryMethodGenericTypeReplacementPreprocessor(reflectionService);
             var navigationEqualityPreprocessor = new NavigationNullEqualityPreprocessor(model, reflectionService);
@@ -57,6 +58,8 @@ namespace Atis.Orm.Preprocessing
                 allToAnyRewriterPreprocessor,
                 // groups.Count(g => ...) -> groups.Where(g => ...).Count(), so g is read as a group
                 groupLambdaRewriterPreprocessor,
+                // !(x > 0) -> x <= 0 || x == null, so a negation keeps the NULL rows as C# does
+                nullSafeNegationPreprocessor,
                 inValuesReplacementPreprocessor,
                 navigationEqualityPreprocessor,
                 whereBuilderRewriterPreprocessor,

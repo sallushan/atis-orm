@@ -125,7 +125,7 @@ public class LinqToSqlConverterLeftoversTests
         var inner = Assert.IsType<SqlDerivedTableExpression>(join.QuerySource);
         AssertTable(inner.FromSource.QuerySource, "departments");
         var filter = Assert.IsType<SqlBinaryExpression>(Assert.Single(inner.WhereClause.FilterConditions).Predicate);
-        Assert.Equal(SqlExpressionType.NotEqual, filter.NodeType);
+        Assert.Equal(SqlExpressionType.NullSafeNotEqual, filter.NodeType);
     }
 
     [Fact]
@@ -613,7 +613,7 @@ public class LinqToSqlConverterLeftoversTests
         var condition = Assert.IsType<SqlBinaryExpression>(join.JoinCondition);
         Assert.Equal(SqlExpressionType.AndAlso, condition.NodeType);
         var moved = Assert.IsType<SqlBinaryExpression>(condition.Right);
-        Assert.Equal(SqlExpressionType.NotEqual, moved.NodeType);
+        Assert.Equal(SqlExpressionType.NullSafeNotEqual, moved.NodeType);
         AssertColumn(moved.Left, join.Alias, "department_title");
         Assert.Equal("department_title", Assert.Single(update.Columns));
     }
@@ -737,6 +737,26 @@ public class LinqToSqlConverterLeftoversTests
 
         var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
         Assert.Equal(expected, predicate.NodeType);
+    }
+
+    [Fact]
+    public void Convert_NotEqualWithASideThatCanBeNull_BecomesNullSafeNotEqual()
+    {
+        // C#'s null != "x" is true; SQL's NULL <> 'x' is NULL
+        var result = Convert(Employees().Where(e => e.Nickname != "x"));
+
+        var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(SqlExpressionType.NullSafeNotEqual, predicate.NodeType);
+    }
+
+    [Fact]
+    public void Convert_EqualWithSidesThatCanBeNull_StaysEqual()
+    {
+        // == keeps SQL's =: two NULLs do not match, as in a join on keys
+        var result = Convert(Employees().Where(e => e.Nickname == e.Name));
+
+        var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(SqlExpressionType.Equal, predicate.NodeType);
     }
 
     [Fact]
