@@ -480,25 +480,6 @@ namespace Atis.SqlExpressionEngine
                     source.Expression, otherSource.Expression, Expression.Quote(newSourceFactory), Expression.Quote(joinPredicate)));
         }
 
-        public static IQueryable<T> FullOuterJoin<T>(this IQueryable<T> source, Expression<Func<T, T, bool>> joinPredicate)
-        {
-            if (source is null)
-            {
-                throw new ArgumentNullException(nameof(source));
-            }
-
-            if (joinPredicate is null)
-            {
-                throw new ArgumentNullException(nameof(joinPredicate));
-            }
-
-            return source.Provider.CreateQuery<T>(
-                Expression.Call(
-                    null,
-                    new Func<IQueryable<T>, Expression<Func<T, T, bool>>, IQueryable<T>>(FullOuterJoin).Method,
-                    source.Expression, Expression.Quote(joinPredicate)));
-        }
-
         public static int Update<T>(this IQueryable<T> query, Expression<Func<T, T>> tableUpdateFields, Expression<Func<T, bool>> predicate)
         {
             if (query is null)
