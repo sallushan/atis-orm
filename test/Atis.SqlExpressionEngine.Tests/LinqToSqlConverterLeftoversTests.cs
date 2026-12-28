@@ -635,14 +635,14 @@ public class LinqToSqlConverterLeftoversTests
     [Fact]
     public void Convert_UpdateOfAJoinedQueryThatIsMoreThanAFilter_IsLeftAloneAndRefused()
     {
-        // Finding (wording): the refusal is a bare cast message that does not say an update needs a table.
+        // the refusal used to be a bare cast message that did not say an update needs a table
         Expression<Func<IQueryable<Employee>, IQueryable<Department>, int>> command = (employees, departments) =>
             employees.Join(departments.Where(d => d.Id > 10).OrderBy(d => d.Title).Take(3), e => e.DepartmentId, d => d.Id, (e, d) => new { e, d })
                 .Update(row => row.d, row => new Department { Title = "open" }, row => row.e.Id > 0);
 
-        var exception = Assert.Throws<InvalidCastException>(() => ConvertExpression(Bind(command)));
+        var exception = Assert.Throws<InvalidOperationException>(() => ConvertExpression(Bind(command)));
 
-        Assert.Equal("Unable to cast SqlExpression 'SqlDerivedTableExpression' to 'SqlTableExpression'.", exception.Message);
+        Assert.Equal("Update needs a table to update, but the selected data source is not a table. A joined query can be updated when it only filters the table (Where); move ordering, paging, grouping or a projection out of it.", exception.Message);
     }
 
     // ---- Update and insert: output and set-clause errors ----
