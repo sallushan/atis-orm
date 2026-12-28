@@ -187,31 +187,62 @@ public class LinqToSqlStringConversionTests
         var input = new StringInput("ann", "voice", "receipt", Start: 2, Length: 4, Number: 7);
         Expression<Func<string>> lambda = () => input.Text + input.Number + "@x";
 
-        var outer = Assert.IsType<SqlBinaryExpression>(Convert(lambda.Body));
+        // a string '+' is the neutral Concat node, and the chain is one flat node: Concat(text, [cast, "@x"])
+        var concat = Assert.IsType<SqlStringFunctionExpression>(Convert(lambda.Body));
 
-        Assert.Equal(SqlExpressionType.Add, outer.NodeType);
-        Assert.Equal("@x", Assert.IsType<SqlLiteralExpression>(outer.Right).LiteralValue);
-        var inner = Assert.IsType<SqlBinaryExpression>(outer.Left);
-        Assert.Equal("ann", Assert.IsType<SqlParameterExpression>(inner.Left).Value);
-        var cast = Assert.IsType<SqlCastExpression>(inner.Right);
+        Assert.Equal(SqlStringFunction.Concat, concat.StringFunction);
+        Assert.Equal("ann", Assert.IsType<SqlParameterExpression>(concat.StringExpression).Value);
+        Assert.Equal(2, concat.Arguments.Count);
+        var cast = Assert.IsType<SqlCastExpression>(concat.Arguments[0]);
         Assert.Equal(7, Assert.IsType<SqlParameterExpression>(cast.Expression).Value);
         AssertSqlStringType(cast.SqlDataType);
+        Assert.Equal("@x", Assert.IsType<SqlLiteralExpression>(concat.Arguments[1]).LiteralValue);
     }
 
     [Fact]
-    public void Convert_StringPlusString_AndNumberPlusNumber_AreNotCast()
+    public void Convert_StringPlusString_IsConcat_AndNumberPlusNumber_StaysAdd_NeitherIsCast()
     {
         var input = new StringInput("ann", "voice", "receipt", Start: 2, Length: 4, Number: 7);
         Expression<Func<string>> strings = () => input.Text + input.Pattern;
         Expression<Func<int>> numbers = () => input.Start + input.Number;
 
-        var joined = Assert.IsType<SqlBinaryExpression>(Convert(strings.Body));
+        var joined = Assert.IsType<SqlStringFunctionExpression>(Convert(strings.Body));
         var sum = Assert.IsType<SqlBinaryExpression>(Convert(numbers.Body));
 
-        Assert.IsType<SqlParameterExpression>(joined.Left);
-        Assert.IsType<SqlParameterExpression>(joined.Right);
+        Assert.Equal(SqlStringFunction.Concat, joined.StringFunction);
+        Assert.IsType<SqlParameterExpression>(joined.StringExpression);
+        Assert.IsType<SqlParameterExpression>(Assert.Single(joined.Arguments));
+        Assert.Equal(SqlExpressionType.Add, sum.NodeType);
         Assert.IsType<SqlParameterExpression>(sum.Left);
         Assert.IsType<SqlParameterExpression>(sum.Right);
+    }
+
+    [Fact]
+    public void Convert_StringPlusOnBothSides_FlattensIntoOneConcatInOrder()
+    {
+        // a + (b + c) is written as a right-nested Add; concatenation is associative, so it is still one node
+        var input = new StringInput("a", "b", "c", Start: 2, Length: 4, Number: 7);
+        Expression<Func<string>> lambda = () => input.Text + (input.Pattern + input.Replacement);
+
+        var concat = Assert.IsType<SqlStringFunctionExpression>(Convert(lambda.Body));
+
+        Assert.Equal("a", Assert.IsType<SqlParameterExpression>(concat.StringExpression).Value);
+        Assert.Equal(["b", "c"], concat.Arguments.Select(x => Assert.IsType<SqlParameterExpression>(x).Value));
+    }
+
+    [Fact]
+    public void Convert_StringPlusOntoAConcatOfAnArray_KeepsTheArrayConcatAsOneOperand()
+    {
+        // string.Concat(string[]) holds its values as one collection operand; spreading that into the outer
+        // node would make a provider writing a || b read the collection as a single value
+        var input = new StringInput("a", "b", "c", Start: 2, Length: 4, Number: 7);
+        Expression<Func<string>> lambda = () => string.Concat(new[] { input.Text, input.Pattern }) + input.Replacement;
+
+        var outer = Assert.IsType<SqlStringFunctionExpression>(Convert(lambda.Body));
+
+        var inner = Assert.IsType<SqlStringFunctionExpression>(outer.StringExpression);
+        Assert.IsType<SqlCollectionExpression>(inner.StringExpression);
+        Assert.Equal("c", Assert.IsType<SqlParameterExpression>(Assert.Single(outer.Arguments)).Value);
     }
 
     [Fact]

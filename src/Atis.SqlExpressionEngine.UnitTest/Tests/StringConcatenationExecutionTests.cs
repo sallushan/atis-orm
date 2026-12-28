@@ -74,6 +74,31 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
         }
 
         [TestMethod]
+        public void A_NULL_operand_counts_as_an_empty_string_like_in_CSharp()
+        {
+            // C# string '+' treats null as "": "Dee" + "-" + null + "-" + (int?)null is "Dee--".
+            // SQL '+' gives NULL as soon as one operand is NULL, so it now writes CONCAT, which skips NULLs.
+            var db = new OrmDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                db.InsertEntity<TestEntities.Employee>()
+                  .Value(x => x.FirstName, () => "Dee")
+                  .Value(x => x.LastName, () => Marker)
+                  .Value(x => x.Email, () => "dee@stringconcat.test")
+                  .Value(x => x.Salary, () => 1m)
+                  .Execute();
+
+                string middle = null;
+                var labels = db.CreateQuery<TestEntities.Employee>()
+                               .Where(e => e.LastName == Marker)
+                               .Select(e => e.FirstName + "-" + middle + "-" + e.ManagerId)
+                               .ToList();
+
+                Assert.AreEqual("Dee--", labels.Single());
+            });
+        }
+
+        [TestMethod]
         public void ToString_of_a_number_column_runs_on_SQL_Server()
         {
             // ToString() casts to the engine's neutral string type; SQL Server used to get its neutral name

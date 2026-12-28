@@ -91,9 +91,37 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
                 // number ('ann' + 1 fails). So every operand that was not a string in C# is cast to a string first.
                 left = this.CastToStringIfNotString(left, this.Expression.Left);
                 right = this.CastToStringIfNotString(right, this.Expression.Right);
+                // A string '+' is the neutral Concat node, the same one string.Concat(...) makes, so each
+                // translator writes its own join ('||', CONCAT(), '+'). The arithmetic Add node would make
+                // MySQL and SQLite add the strings as numbers.
+                return this.CreateConcat(left, right);
             }
             SqlBinaryExpression result = this.SqlFactory.CreateBinary(left, right, this.GetSqlExpressionType(this.Expression.NodeType));
             return result;
+        }
+
+        private SqlExpression CreateConcat(SqlExpression left, SqlExpression right)
+        {
+            // a + b + c is Add(Add(a, b), c): joining is associative, so every operand goes into one flat node
+            var operands = new List<SqlExpression>();
+            AddConcatOperands(operands, left);
+            AddConcatOperands(operands, right);
+            return this.SqlFactory.CreateStringFunction(SqlStringFunction.Concat, operands[0], operands.Skip(1).ToArray());
+        }
+
+        private static void AddConcatOperands(List<SqlExpression> operands, SqlExpression operand)
+        {
+            // string.Concat(string[]) keeps its values as one collection operand; that node stays whole
+            if (operand is SqlStringFunctionExpression concat
+                && concat.StringFunction == SqlStringFunction.Concat
+                && !(concat.StringExpression is SqlCollectionExpression))
+            {
+                operands.Add(concat.StringExpression);
+                if (concat.Arguments != null)
+                    operands.AddRange(concat.Arguments);
+            }
+            else
+                operands.Add(operand);
         }
 
         private bool IsStringConcatenation()

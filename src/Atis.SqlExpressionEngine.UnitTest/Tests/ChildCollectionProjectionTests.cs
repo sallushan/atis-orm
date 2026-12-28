@@ -363,7 +363,7 @@ from (
 			) as a_2
 	) as a_3
 	inner join (
-		select (a_5.University + '!') as Col1, a_5.EmployeeId as SubQueryCol1
+		select Concat(a_5.University, '!') as Col1, a_5.EmployeeId as SubQueryCol1
 		from EmployeeDegree as a_5
 	) as NavDegrees_4 on (a_3.ChildKey1 = NavDegrees_4.SubQueryCol1)
 ");
