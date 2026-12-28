@@ -1251,6 +1251,14 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                 if (!(ctes[i].CteBody is SqlUnionQueryExpression union) || union.Unions.Count < 2)
                     continue;
 
+                // checked before the anchor: a member that reads the outer row is refused even when the anchor does
+                // not, because then nothing links the CTE to the outer row and every outer row reads all the chains
+                for (var u = 1; u < union.Unions.Count; u++)
+                {
+                    if (DataSourceColumnUsageExtractor.FindDataSources(outerAliasSet).In(union.Unions[u].DerivedTable).ExtractDataSourceColumnExpressions().Count > 0)
+                        throw new NotSupportedException("A recursive member that reads the outer row is not supported. Only the anchor (the query before RecursiveUnion) may read the outer row.");
+                }
+
                 var anchor = union.Unions[0].DerivedTable;
                 var outerColumns = DataSourceColumnUsageExtractor.FindDataSources(outerAliasSet).In(anchor)
                                         .ExtractDataSourceColumnExpressions().Distinct().ToArray();
@@ -1261,8 +1269,6 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                 for (var u = 1; u < union.Unions.Count; u++)
                 {
                     var member = union.Unions[u].DerivedTable;
-                    if (DataSourceColumnUsageExtractor.FindDataSources(outerAliasSet).In(member).ExtractDataSourceColumnExpressions().Count > 0)
-                        throw new NotSupportedException("A recursive member that reads the outer row is not supported. Only the anchor (the query before RecursiveUnion) may read the outer row.");
                     // the previous rows: the FROM or a join of the recursive member, whichever reads the CTE itself
                     var cteAlias = ctes[i].CteAlias;
                     var previous = new SqlAliasedDataSourceExpression[] { member.FromSource }.Concat(member.Joins)
