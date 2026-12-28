@@ -84,7 +84,7 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             }
             else
             {
-                throw new InvalidOperationException($"SqlExpression '{sqlExpression.NodeType}' is not valid for Skip Parameter, expected expressions are SqlParameterExpression or SqlLiteralExpression.");
+                throw new InvalidOperationException($"SqlExpression '{sqlExpression.NodeType}' is not valid for Take Parameter, expected expressions are SqlParameterExpression or SqlLiteralExpression.");
             }
         }
     }
