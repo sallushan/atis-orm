@@ -61,7 +61,8 @@ public class LinqToSqlQueryConversionTests
         var query = Employees()
             .GroupBy(employee => employee.Department)
             .Having(group => group.Count() < 2)
-            .HavingOr(group => group.Count() > 10);
+            .HavingOr(group => group.Count() > 10)
+            .Select(group => group.Key);
 
         var result = Convert(query);
 

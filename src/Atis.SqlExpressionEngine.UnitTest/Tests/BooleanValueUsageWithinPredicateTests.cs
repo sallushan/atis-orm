@@ -122,7 +122,7 @@ select	a_1.StudentId as StudentId, a_1.Name as Name, a_1.IsDeleted as IsDeleted
         public void GroupBy_does_not_rewrite()
         {
             var studentExtensions = new Queryable<StudentExtension>(queryProvider);
-            var q = studentExtensions.GroupBy(x => x.IsDeleted);
+            var q = studentExtensions.GroupBy(x => x.IsDeleted).Select(x => x.Key);
 
             string expectedResult = @"
 select	a_1.IsDeleted as Col1

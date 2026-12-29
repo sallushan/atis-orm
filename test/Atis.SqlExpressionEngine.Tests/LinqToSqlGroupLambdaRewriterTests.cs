@@ -222,9 +222,10 @@ public class LinqToSqlGroupLambdaRewriterTests
     }
 
     [Fact]
-    public void Convert_FirstOnOrderedGroupsWithACondition_PutsTheConditionInHaving()
+    public void Convert_CountOnOrderedGroupsWithACondition_PutsTheConditionInHaving()
     {
-        var text = Convert(OnGroups(gs => gs.OrderBy(g => g.Key).First(g => g.Count() > 1)), preprocess: true);
+        // First(g => ..) on groups is rewritten the same way, but it returns a whole group, which is refused
+        var text = Convert(OnGroups(gs => gs.OrderBy(g => g.Key).Count(g => g.Count() > 1)), preprocess: true);
 
         Assert.Contains("having (Count(", text);
         Assert.DoesNotContain("where", text);

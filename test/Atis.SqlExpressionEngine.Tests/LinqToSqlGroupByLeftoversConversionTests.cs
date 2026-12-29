@@ -145,7 +145,8 @@ public class LinqToSqlGroupByLeftoversConversionTests
     {
         var query = Employees()
             .GroupBy(employee => employee.Department)
-            .Where(group => group.Count() > 3);
+            .Where(group => group.Count() > 3)
+            .Select(group => group.Key);
 
         var result = Convert(query);
 
@@ -164,7 +165,8 @@ public class LinqToSqlGroupByLeftoversConversionTests
     {
         var query = Employees()
             .GroupBy(employee => employee.Department)
-            .Where(group => group.Sum(employee => employee.Salary) > 1000m);
+            .Where(group => group.Sum(employee => employee.Salary) > 1000m)
+            .Select(group => group.Key);
 
         var result = Convert(query);
 
@@ -247,7 +249,8 @@ public class LinqToSqlGroupByLeftoversConversionTests
         var limit = 6;
         var query = Employees()
             .GroupBy(employee => employee.Id + limit)
-            .Having(group => group.Count() > limit);
+            .Having(group => group.Count() > limit)
+            .Select(group => group.Key);
 
         var result = Convert(query, identityProvider);
 
@@ -264,7 +267,8 @@ public class LinqToSqlGroupByLeftoversConversionTests
         var inHavingValue = 2;
         var query = Employees()
             .GroupBy(employee => employee.Id + inKeyValue)
-            .Having(group => group.Count() > inHavingValue);
+            .Having(group => group.Count() > inHavingValue)
+            .Select(group => group.Key);
 
         var result = Convert(query, identityProvider);
 
@@ -313,7 +317,8 @@ public class LinqToSqlGroupByLeftoversConversionTests
     {
         var query = Employees()
             .GroupBy(employee => employee.Department)
-            .Where(group => group.Key == "Sales");
+            .Where(group => group.Key == "Sales")
+            .Select(group => group.Key);
 
         var result = Convert(query);
 
