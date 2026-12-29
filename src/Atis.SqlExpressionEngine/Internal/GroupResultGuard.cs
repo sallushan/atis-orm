@@ -74,7 +74,14 @@ namespace Atis.SqlExpressionEngine.Internal
                    call.Arguments.Count > 0)
             {
                 if (call.Method.Name == nameof(Queryable.Select) && call.Arguments.Count == 2)
-                    return StripQuote(call.Arguments[1]) as LambdaExpression;
+                {
+                    var lambda = StripQuote(call.Arguments[1]) as LambdaExpression;
+                    // Select(x => x) returns what the Select under it returned
+                    if (lambda == null || lambda.Parameters.Count != 1 || lambda.Body != lambda.Parameters[0])
+                        return lambda;
+                    query = call.Arguments[0];
+                    continue;
+                }
                 if (!PassThroughMethods.Contains(call.Method.Name))
                     return null;
                 query = call.Arguments[0];

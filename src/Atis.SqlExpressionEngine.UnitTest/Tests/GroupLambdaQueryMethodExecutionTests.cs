@@ -134,5 +134,40 @@ namespace Atis.SqlExpressionEngine.UnitTest.Tests
                 CollectionAssert.AreEqual(new[] { "100:2", "200:1", "300:0" }, rows);
             });
         }
+
+        [TestMethod]
+        public void A_let_over_a_group_gives_the_same_rows_as_CSharp()
+        {
+            // query syntax "let" over a group compiles to Select(g => new { g, c }) ... x.g.Key; it is inlined to
+            // Where(g => g.Count() > 1) ... (HAVING), the anonymous object never reaches the converters
+            var db = new OrmDbContext();
+            db.TransactionWithRollback(() =>
+            {
+                var groups = SeedGroups(db);
+                var rows = db.CreateQuery<TestEntities.Employee>().Where(e => e.LastName == Marker).ToList();
+
+                var expected = (from e in rows
+                                group e by e.FirstName into g
+                                let c = g.Count()
+                                let top = g.Max(x => x.Salary)
+                                where c > 1 && top > 25m
+                                orderby c descending
+                                select $"{g.Key}:{c}:{top:0}").ToArray();
+
+                var actual = (from g in groups
+                              let c = g.Count()
+                              let top = g.Max(x => x.Salary)
+                              where c > 1 && top > 25m
+                              orderby c descending
+                              select new { g.Key, c, top })
+                             .ToList()
+                             .Select(x => $"{x.Key}:{x.c}:{x.top:0}")
+                             .ToArray();
+
+                CollectionAssert.AreEqual(new[] { "Ann:3:300" }, expected);
+                CollectionAssert.AreEqual(expected, actual);
+                Assert.AreEqual(2, (from g in groups let c = g.Count() where c > 1 select g.Key).Count());
+            });
+        }
     }
 }
