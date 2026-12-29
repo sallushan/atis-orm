@@ -62,10 +62,24 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         }
 
         /// <inheritdoc />
+        /// <remarks>
+        ///     <para>
+        ///         <c>Select(g =&gt; g)</c> on a query of groups changes nothing in C#, so the query is returned as it
+        ///         is. The group parameter is the grouped query itself, so it cannot be applied as a projection.
+        ///     </para>
+        /// </remarks>
         protected override SqlExpression Convert(SqlSelectExpression sqlQuery, SqlExpression[] arguments)
         {
+            if (this.IsIdentityOverGroups())
+                return sqlQuery;
             sqlQuery.ApplyProjection(arguments[0]);
             return sqlQuery;
         }
+
+        private bool IsIdentityOverGroups()
+            => this.Expression.TryGetArgLambda(1, out var lambda) &&
+               lambda.Parameters.Count == 1 &&
+               lambda.Body == lambda.Parameters[0] &&
+               this.ReflectionService.IsGroupingType(lambda.Parameters[0].Type);
     }
 }
