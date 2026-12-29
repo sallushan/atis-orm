@@ -833,16 +833,82 @@ public class LinqToSqlConverterLeftoversTests
     }
 
 
-    [Fact]
-    public void CompareToFactory_DeclinesAConstantOtherThanZeroOrOne()
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(-2, false)]
+    public void CompareToFactory_AcceptsOnlyMinusOneZeroOrOne(int constant, bool accepted)
     {
         var factory = new StringCompareToConverterFactory();
-        var minusOne = CompareToPredicate(ExpressionType.Equal, -1).Body;
-        var zero = CompareToPredicate(ExpressionType.Equal, 0).Body;
 
-        Assert.False(factory.TryCreate(new Dependencies(), minusOne, [], out _));
-        Assert.True(factory.TryCreate(new Dependencies(), zero, [], out var converter));
-        Assert.IsType<StringCompareToConverter>(converter);
+        Assert.Equal(accepted, factory.TryCreate(new Dependencies(), CompareToPredicate(ExpressionType.Equal, constant).Body, [], out var converter));
+        if (accepted)
+            Assert.IsType<StringCompareToConverter>(converter);
+    }
+
+    // string.Compare gives -1, 0 or 1; these used to fail with "No Converter Factory has been defined"
+    [Theory]
+    [InlineData(ExpressionType.Equal, SqlExpressionType.LessThan)]                 // == -1
+    [InlineData(ExpressionType.NotEqual, SqlExpressionType.GreaterThanOrEqual)]    // != -1
+    [InlineData(ExpressionType.GreaterThan, SqlExpressionType.GreaterThanOrEqual)] // > -1
+    [InlineData(ExpressionType.LessThanOrEqual, SqlExpressionType.LessThan)]       // <= -1
+    public void Convert_CompareToAgainstMinusOne_MapsToTheMatchingComparison(ExpressionType operation, SqlExpressionType expected)
+    {
+        var result = Convert(Employees().Where(CompareToPredicate(operation, -1)));
+
+        var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(expected, predicate.NodeType);
+        AssertColumn(predicate.Left, result.FromSource.Alias, "employee_name");
+        Assert.Equal("m", Assert.IsType<SqlLiteralExpression>(predicate.Right).LiteralValue);
+    }
+
+    [Theory]
+    [InlineData(ExpressionType.GreaterThanOrEqual, 1)]  // always holds
+    [InlineData(ExpressionType.LessThan, 0)]            // never holds
+    public void Convert_CompareToAgainstMinusOneThatAlwaysOrNeverHolds_IsAConstantPredicate(ExpressionType operation, int right)
+    {
+        var result = Convert(Employees().Where(CompareToPredicate(operation, -1)));
+
+        var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(SqlExpressionType.Equal, predicate.NodeType);
+        Assert.Equal(1, Assert.IsType<SqlLiteralExpression>(predicate.Left).LiteralValue);
+        Assert.Equal(right, Assert.IsType<SqlLiteralExpression>(predicate.Right).LiteralValue);
+    }
+
+    // the constant written first is read the other way round: 0 < Compare(a, b) is Compare(a, b) > 0
+    [Theory]
+    [InlineData(ExpressionType.LessThan, 0, SqlExpressionType.GreaterThan)]
+    [InlineData(ExpressionType.GreaterThanOrEqual, 0, SqlExpressionType.LessThanOrEqual)]
+    [InlineData(ExpressionType.Equal, -1, SqlExpressionType.LessThan)]
+    [InlineData(ExpressionType.LessThan, -1, SqlExpressionType.GreaterThanOrEqual)]
+    public void Convert_ConstantWrittenBeforeCompareTo_IsReadTheOtherWayRound(ExpressionType operation, int constant, SqlExpressionType expected)
+    {
+        var parameter = Expression.Parameter(typeof(Employee), "e");
+        var compare = Expression.Call(
+            Expression.Property(parameter, nameof(Employee.Name)),
+            typeof(string).GetMethod(nameof(string.CompareTo), [typeof(string)])!,
+            Expression.Constant("m"));
+        var lambda = Expression.Lambda<Func<Employee, bool>>(
+            Expression.MakeBinary(operation, Expression.Constant(constant), compare), parameter);
+
+        var result = Convert(Employees().Where(lambda));
+
+        var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(expected, predicate.NodeType);
+        AssertColumn(predicate.Left, result.FromSource.Alias, "employee_name");
+        Assert.Equal("m", Assert.IsType<SqlLiteralExpression>(predicate.Right).LiteralValue);
+    }
+
+    [Fact]
+    public void Convert_StaticCompareWithTheConstantFirst_ComparesTheTwoArguments()
+    {
+        var result = Convert(Employees().Where(e => 0 > string.Compare(e.Name, "m")));
+
+        var predicate = Assert.IsType<SqlBinaryExpression>(Assert.Single(result.WhereClause.FilterConditions).Predicate);
+        Assert.Equal(SqlExpressionType.LessThan, predicate.NodeType);
+        AssertColumn(predicate.Left, result.FromSource.Alias, "employee_name");
     }
 
     // ---- ToString factory ----

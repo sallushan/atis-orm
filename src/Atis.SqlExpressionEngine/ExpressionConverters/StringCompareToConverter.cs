@@ -20,19 +20,7 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         public override bool TryCreate(IConverterDependencies converterDependencies, Expression expression, ExpressionConverterBase<Expression, SqlExpression>[] converterStack, out ExpressionConverterBase<Expression, SqlExpression> converter)
         {
             if (expression is BinaryExpression binaryExpression &&
-                (binaryExpression.NodeType == ExpressionType.GreaterThan ||
-                binaryExpression.NodeType == ExpressionType.GreaterThanOrEqual ||
-                binaryExpression.NodeType == ExpressionType.LessThan ||
-                binaryExpression.NodeType == ExpressionType.LessThanOrEqual ||
-                binaryExpression.NodeType == ExpressionType.Equal ||
-                binaryExpression.NodeType == ExpressionType.NotEqual) &&
-                binaryExpression.Left is MethodCallExpression methodCallExpression &&
-                (methodCallExpression.Method.Name == nameof(string.CompareTo) ||
-                methodCallExpression.Method.Name == nameof(string.Compare))
-                &&
-                methodCallExpression.Method.DeclaringType == typeof(string) &&
-                binaryExpression.Right is ConstantExpression constantExpression &&
-                (constantExpression.Value?.Equals(0) == true || constantExpression.Value?.Equals(1) == true))
+                StringCompareToConverter.TryRead(binaryExpression, out _, out _, out _))
             {
                 var d = this.GetConverterDependencies(converterDependencies);
                 converter = new StringCompareToConverter(d, binaryExpression, converterStack);
@@ -49,12 +37,73 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         {
         }
 
+        /// <summary>
+        ///     Reads <c>a.CompareTo(b) op c</c> or <c>string.Compare(a, b) op c</c>, with the constant <c>c</c> (-1, 0
+        ///     or 1) on either side. The result is turned around so that the call is on the left: <c>0 &lt; a.CompareTo(b)</c>
+        ///     is read as <c>a.CompareTo(b) &gt; 0</c>.
+        /// </summary>
+        internal static bool TryRead(BinaryExpression binary, out MethodCallExpression compareCall, out int constant, out ExpressionType operation)
+        {
+            compareCall = null;
+            constant = 0;
+            operation = binary.NodeType;
+            if (!IsComparison(operation))
+                return false;
+            if (IsStringCompare(binary.Left) && TryReadSign(binary.Right, out constant))
+            {
+                compareCall = (MethodCallExpression)binary.Left;
+                return true;
+            }
+            if (IsStringCompare(binary.Right) && TryReadSign(binary.Left, out constant))
+            {
+                compareCall = (MethodCallExpression)binary.Right;
+                operation = Mirror(operation);
+                return true;
+            }
+            return false;
+        }
+
+        private static bool IsComparison(ExpressionType nodeType)
+            => nodeType == ExpressionType.GreaterThan || nodeType == ExpressionType.GreaterThanOrEqual ||
+               nodeType == ExpressionType.LessThan || nodeType == ExpressionType.LessThanOrEqual ||
+               nodeType == ExpressionType.Equal || nodeType == ExpressionType.NotEqual;
+
+        private static bool IsStringCompare(Expression expression)
+            => expression is MethodCallExpression call &&
+               call.Method.DeclaringType == typeof(string) &&
+               (call.Method.Name == nameof(string.CompareTo) || call.Method.Name == nameof(string.Compare));
+
+        // string.Compare gives only the sign in SQL, so only -1, 0 and 1 can be compared with
+        private static bool TryReadSign(Expression expression, out int value)
+        {
+            if (expression is ConstantExpression constantExpression && constantExpression.Value is int number && number >= -1 && number <= 1)
+            {
+                value = number;
+                return true;
+            }
+            value = 0;
+            return false;
+        }
+
+        // c op x  is  x op' c
+        private static ExpressionType Mirror(ExpressionType operation)
+        {
+            switch (operation)
+            {
+                case ExpressionType.GreaterThan: return ExpressionType.LessThan;
+                case ExpressionType.GreaterThanOrEqual: return ExpressionType.LessThanOrEqual;
+                case ExpressionType.LessThan: return ExpressionType.GreaterThan;
+                case ExpressionType.LessThanOrEqual: return ExpressionType.GreaterThanOrEqual;
+                default: return operation;      // == and != read the same both ways
+            }
+        }
+
         /// <inheritdoc />
         public override bool TryCreateChildConverter(Expression childNode, ExpressionConverterBase<Expression, SqlExpression>[] converterStack, out ExpressionConverterBase<Expression, SqlExpression> childConverter)
         {
-            if (childNode == this.Expression.Left && childNode is MethodCallExpression stringCompareMethodCall)
+            if (TryRead(this.Expression, out var compareCall, out _, out _) && childNode == compareCall)
             {
-                childConverter = new StringCompareMethodConverter(this.ConverterDependencies, stringCompareMethodCall, converterStack);
+                childConverter = new StringCompareMethodConverter(this.ConverterDependencies, compareCall, converterStack);
                 return true;
             }
             return base.TryCreateChildConverter(childNode, converterStack, out childConverter);
@@ -63,81 +112,61 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         /// <inheritdoc />
         public override SqlExpression Convert(SqlExpression[] convertedChildren)
         {
-            // left > right
-            // left = method call expression
-            // right = constant expression
-            if (convertedChildren.Length < 2)
-                throw new InvalidOperationException("String comparison was not correct, should have at-least 2 conversions.");
+            if (!TryRead(this.Expression, out _, out var constant, out var operation))
+                throw new InvalidOperationException($"'{this.Expression}' is not a string comparison with -1, 0 or 1.");
 
-            var collection = convertedChildren[0].CastTo<SqlCollectionExpression>("String comparison was not correct, left hand side should be a collection of expressions.");
+            var collection = convertedChildren.OfType<SqlCollectionExpression>().FirstOrDefault()
+                                ?? throw new InvalidOperationException("String comparison was not correct, the compared strings were not converted.");
             if (!(collection.SqlExpressions?.Count() >= 2))
                 throw new InvalidOperationException("Left-hand side must have at least two string expressions.");
 
             var str1 = collection.SqlExpressions.First();
             var str2 = collection.SqlExpressions.ElementAt(1);
-            var constantValue = (convertedChildren[1] as SqlLiteralExpression).LiteralValue as int?
-                                ??
-                                throw new InvalidOperationException("String comparison was not correct, right hand side should be a literal int value.");
 
-            if (constantValue < 0 || constantValue > 1)
-                throw new InvalidOperationException("String comparison was not correct, right hand side should be a literal int value of 0 or 1.");
+            // string.Compare(str1, str2) gives -1, 0 or 1 here (the sign is all SQL can give). Find which of the
+            // three the comparison accepts, then write the SQL comparison that accepts the same ones, e.g.
+            //      Compare(a, b) == -1     accepts -1          a < b
+            //      Compare(a, b) < 1       accepts -1, 0       a <= b
+            //      Compare(a, b) != 0      accepts -1, 1       a <> b
+            //      Compare(a, b) <= 1      accepts all         always true
+            //      Compare(a, b) > 1       accepts none        always false
+            var acceptsLess = Holds(-1, operation, constant);
+            var acceptsEqual = Holds(0, operation, constant);
+            var acceptsGreater = Holds(1, operation, constant);
 
             SqlExpressionType binaryNodeType;
-            switch (this.Expression.NodeType)
-            {
-                // string.Compare returns -1, 0 or 1 here (the sign is all SQL can give), so a comparison with 1 that
-                // always or never holds becomes a predicate that is always true or always false
-                case ExpressionType.GreaterThan:
-                    // string.Compare(str1, str2) > 1           (never)
-                    // string.Compare(str1, str2) > 0           (str1 > str2)
-                    if (constantValue == 1)
-                        return this.CreateConstantPredicate(false);
-                    binaryNodeType = SqlExpressionType.GreaterThan;
-                    break;
-                case ExpressionType.GreaterThanOrEqual:
-                    // string.Compare(str1, str2) >= 1          (str1 > str1)
-                    // string.Compare(str1, str2) >= 0          (str1 >= str1)
-                    if (constantValue == 1)
-                        binaryNodeType = SqlExpressionType.GreaterThan;
-                    else // else constantValue = 0
-                        binaryNodeType = SqlExpressionType.GreaterThanOrEqual;
-                    break;
-                case ExpressionType.LessThan:
-                    // string.Compare(str1, str2) < 1           (str1 <= str2)
-                    // string.Compare(str1, str2) < 0           (str1 < str2)
-                    if (constantValue == 1)
-                        binaryNodeType = SqlExpressionType.LessThanOrEqual;
-                    else // else constantValue = 0
-                        binaryNodeType = SqlExpressionType.LessThan;
-                    break;
-                case ExpressionType.LessThanOrEqual:
-                    // string.Compare(str1, str2) <= 1          (always)
-                    // string.Compare(str1, str2) <= 0          (str1 <= str2)
-                    if (constantValue == 1)
-                        return this.CreateConstantPredicate(true);
-                    binaryNodeType = SqlExpressionType.LessThanOrEqual;
-                    break;
-                case ExpressionType.Equal:
-                    // string.Compare(str1, str2) == 1          (str1 > str1)
-                    // string.Compare(str1, str2) == 0          (str1 == str2)
-                    if (constantValue == 1)
-                        binaryNodeType = SqlExpressionType.GreaterThan;
-                    else // else constantValue = 0
-                        binaryNodeType = SqlExpressionType.Equal;
-                    break;
-                case ExpressionType.NotEqual:
-                    // string.Compare(str1, str2) != 1          (str1 <= str1)
-                    // string.Compare(str1, str2) != 0          (str1 != str2)
-                    if (constantValue == 1)
-                        binaryNodeType = SqlExpressionType.LessThanOrEqual;
-                    else // else constantValue = 0
-                        binaryNodeType = SqlExpressionType.NotEqual;
-                    break;
-                default:
-                    throw new InvalidOperationException($"Unsupported binary expression type: {this.Expression.NodeType}.");
-            }
+            if (acceptsLess && acceptsEqual && acceptsGreater)
+                return this.CreateConstantPredicate(true);
+            else if (!acceptsLess && !acceptsEqual && !acceptsGreater)
+                return this.CreateConstantPredicate(false);
+            else if (acceptsLess && acceptsEqual)
+                binaryNodeType = SqlExpressionType.LessThanOrEqual;
+            else if (acceptsEqual && acceptsGreater)
+                binaryNodeType = SqlExpressionType.GreaterThanOrEqual;
+            else if (acceptsLess && acceptsGreater)
+                binaryNodeType = SqlExpressionType.NotEqual;
+            else if (acceptsLess)
+                binaryNodeType = SqlExpressionType.LessThan;
+            else if (acceptsEqual)
+                binaryNodeType = SqlExpressionType.Equal;
+            else
+                binaryNodeType = SqlExpressionType.GreaterThan;
 
             return this.SqlFactory.CreateBinary(str1, str2, binaryNodeType);
+        }
+
+        private static bool Holds(int sign, ExpressionType operation, int constant)
+        {
+            switch (operation)
+            {
+                case ExpressionType.GreaterThan: return sign > constant;
+                case ExpressionType.GreaterThanOrEqual: return sign >= constant;
+                case ExpressionType.LessThan: return sign < constant;
+                case ExpressionType.LessThanOrEqual: return sign <= constant;
+                case ExpressionType.Equal: return sign == constant;
+                case ExpressionType.NotEqual: return sign != constant;
+                default: throw new InvalidOperationException($"Unsupported binary expression type: {operation}.");
+            }
         }
 
         /// <summary>
