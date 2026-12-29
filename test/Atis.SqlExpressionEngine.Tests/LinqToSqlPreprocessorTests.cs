@@ -184,6 +184,72 @@ public class LinqToSqlPreprocessorTests
     }
 
     [Fact]
+    public void NullSafeNegation_ANegatedOr_IsPushedDownToBothSides()
+    {
+        var tested = Employees().Where(e => !(e.Name == "a" || e.Label == "b"));
+
+        var body = WhereBody(Run(new NullSafeNegationPreprocessor(), tested.Expression));
+
+        // !(a || b) is !a && !b
+        var and = Assert.IsAssignableFrom<BinaryExpression>(body);
+        Assert.Equal(ExpressionType.AndAlso, and.NodeType);
+        Assert.Equal(ExpressionType.NotEqual, and.Left.NodeType);
+        Assert.Equal(ExpressionType.NotEqual, and.Right.NodeType);
+    }
+
+    [Fact]
+    public void NullSafeNegation_ANegatedNotEqual_BecomesEqual()
+    {
+        var tested = Employees().Where(e => !(e.Name != e.Label));
+
+        var body = WhereBody(Run(new NullSafeNegationPreprocessor(), tested.Expression));
+
+        var equal = Assert.IsAssignableFrom<BinaryExpression>(body);
+        Assert.Equal(ExpressionType.Equal, equal.NodeType);
+        Assert.Equal(nameof(Employee.Name), Assert.IsAssignableFrom<MemberExpression>(equal.Left).Member.Name);
+        Assert.Equal(nameof(Employee.Label), Assert.IsAssignableFrom<MemberExpression>(equal.Right).Member.Name);
+    }
+
+    [Fact]
+    public void NullSafeNegation_TheNullableOnTheRight_GetsItsOwnNullTest()
+    {
+        var cutoff = new DateTime(2020, 1, 1);
+        var tested = Employees().Where(e => !(cutoff >= e.CreatedOn));
+
+        var body = WhereBody(Run(new NullSafeNegationPreprocessor(), tested.Expression));
+
+        // cutoff < e.CreatedOn || e.CreatedOn == null
+        var or = Assert.IsAssignableFrom<BinaryExpression>(body);
+        Assert.Equal(ExpressionType.OrElse, or.NodeType);
+        Assert.Equal(ExpressionType.LessThan, or.Left.NodeType);
+        var isNull = Assert.IsAssignableFrom<BinaryExpression>(or.Right);
+        Assert.Equal(nameof(Employee.CreatedOn), Assert.IsAssignableFrom<MemberExpression>(isNull.Left).Member.Name);
+    }
+
+    [Theory]
+    [InlineData(ExpressionType.GreaterThan, ExpressionType.LessThanOrEqual)]
+    [InlineData(ExpressionType.GreaterThanOrEqual, ExpressionType.LessThan)]
+    [InlineData(ExpressionType.LessThan, ExpressionType.GreaterThanOrEqual)]
+    [InlineData(ExpressionType.LessThanOrEqual, ExpressionType.GreaterThan)]
+    public void NullSafeNegation_EachNegatedComparison_IsItsOpposite(ExpressionType comparison, ExpressionType opposite)
+    {
+        var parameter = Expression.Parameter(typeof(Employee), "e");
+        var column = Expression.Property(parameter, nameof(Employee.CreatedOn));
+        var cutoff = Expression.Constant(new DateTime(2020, 1, 1), typeof(DateTime?));
+        var predicate = Expression.Lambda<Func<Employee, bool>>(Expression.Not(Expression.MakeBinary(comparison, column, cutoff)), parameter);
+        var tested = Employees().Where(predicate);
+
+        var body = WhereBody(Run(new NullSafeNegationPreprocessor(), tested.Expression));
+
+        // the constant is a typed DateTime? here, so both sides get a null test: (opposite || col == null) || const == null
+        var outer = Assert.IsAssignableFrom<BinaryExpression>(body);
+        Assert.Equal(ExpressionType.OrElse, outer.NodeType);
+        var inner = Assert.IsAssignableFrom<BinaryExpression>(outer.Left);
+        Assert.Equal(ExpressionType.OrElse, inner.NodeType);
+        Assert.Equal(opposite, inner.Left.NodeType);
+    }
+
+    [Fact]
     public void NullSafeNegation_ADoubleNegation_IsDropped()
     {
         var tested = Employees().Where(e => !!(e.CreatedOn > DateTime.MinValue));

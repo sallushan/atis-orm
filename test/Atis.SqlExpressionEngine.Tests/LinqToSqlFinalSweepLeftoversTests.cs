@@ -173,6 +173,36 @@ public class LinqToSqlFinalSweepLeftoversTests
         Assert.Equal((1, 2), (sub.RowOffset, sub.RowsPerPage));
     }
 
+    // ---- A projected member that holds a query, read back as a query ----
+
+    [Fact]
+    public void Convert_CountOfAProjectedQueryMember_CountsTheCorrelatedRows()
+    {
+        // z.Q comes back as a SqlQueryableExpression, which Count turns into its select query
+        var provider = Provider;
+        var result = Convert(Employees()
+            .Select(e => new { e.Name, Q = provider.DataSet<Department>().Where(d => d.Id == e.DepartmentId) })
+            .Select(z => z.Q.Count()));
+
+        var column = Assert.Single(result.SelectColumnCollection.SelectColumns);
+        var sub = Assert.IsType<SqlDerivedTableExpression>(column.ColumnExpression);
+        AssertTable(sub.FromSource.QuerySource, "departments");
+        Assert.Single(All<SqlAggregateFunctionExpression>(sub));
+        Assert.NotNull(sub.WhereClause);
+    }
+
+    [Fact]
+    public void Convert_SelectManyOverAProjectedQueryMember_JoinsItsRows()
+    {
+        var provider = Provider;
+        var result = Convert(Employees()
+            .Select(e => new { e.Name, Q = provider.DataSet<Department>().Where(d => d.Id == e.DepartmentId) })
+            .SelectMany(z => z.Q));
+
+        var join = Assert.Single(result.Joins);
+        AssertTable(join.QuerySource, "departments");
+    }
+
     // ---- LINQ let that computes a window function ----
 
     [Fact]

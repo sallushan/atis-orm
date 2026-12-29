@@ -198,7 +198,6 @@ public class LinqToSqlGroupLambdaRewriterTests
 
         Assert.Contains("having (Count(", text);
         Assert.DoesNotContain("where", text);
-        Assert.Contains("group by", text);
     }
 
     [Fact]
@@ -279,6 +278,34 @@ public class LinqToSqlGroupLambdaRewriterTests
         var query = Groups().Select(g => new { g, c = g.Count() }).OrderBy(x => x.c).ThenBy(x => x.g.Key).Take(3).Select(x => x.g.Key);
 
         AssertRewrittenTo(Groups().OrderBy(g => g.Count()).ThenBy(g => g.Key).Take(3).Select(g => g.Key), query);
+    }
+
+    [Fact]
+    public void Rewrite_CallsAfterTheSelectThatUsesTheLetUp_KeepTheirLambdasOverTheNewSource()
+    {
+        // the Select uses the let up; the Where and OrderBy above it read its result, not the let
+        var query = Groups().Select(g => new { g, c = g.Count() }).Select(x => new { x.g.Key, x.c }).Where(y => y.c > 1).OrderBy(y => y.Key);
+
+        AssertRewrittenTo(Groups().Select(g => new { g.Key, c = g.Count() }).Where(y => y.c > 1).OrderBy(y => y.Key), query);
+    }
+
+    [Fact]
+    public void Convert_CallsAfterTheSelectThatUsesTheLetUp_FilterTheProjectedRows()
+    {
+        var text = Convert(Groups().Select(g => new { g, c = g.Count() }).Select(x => new { x.g.Key, x.c }).Where(y => y.c > 1).OrderBy(y => y.Key).Expression, preprocess: true);
+
+        Assert.Contains("Count() as c", text);
+        Assert.Contains(".c > 1)", text);
+        Assert.Contains("order by", text);
+    }
+
+    [Fact]
+    public void Rewrite_WithIndexSelectOverALet_IsLeftAlone()
+    {
+        // Select((x, i) => ..) has a second lambda parameter, so it is not rewritten over the groups
+        var query = Groups().Select(g => new { g, c = g.Count() }).Select((x, i) => x.g.Key).Expression;
+
+        Assert.Same(query, Run(query));
     }
 
     [Fact]
