@@ -231,6 +231,134 @@ public class LinqToSqlGroupLambdaRewriterTests
         Assert.DoesNotContain("where", text);
     }
 
+    // ---- a LINQ let over a group is inlined ----
+
+    [Fact]
+    public void Rewrite_LetOverAGroup_IsInlined()
+    {
+        // from e in employees group e by e.DepartmentId into g let c = g.Count() where c > 1 select g.Key
+        var query = Groups().Select(g => new { g, c = g.Count() }).Where(x => x.c > 1).Select(x => x.g.Key);
+
+        AssertRewrittenTo(Groups().Where(g => g.Count() > 1).Select(g => g.Key), query);
+    }
+
+    [Fact]
+    public void Rewrite_QuerySyntaxLetWithOrderByAndProjection_IsInlined()
+    {
+        var query = from e in Employees()
+                    group e by e.DepartmentId into g
+                    let c = g.Count()
+                    where c > 1
+                    orderby c descending
+                    select new { g.Key, c, Top = g.Max(x => x.Salary) };
+
+        AssertRewrittenTo(
+            Groups().Where(g => g.Count() > 1).OrderByDescending(g => g.Count()).Select(g => new { g.Key, c = g.Count(), Top = g.Max(x => x.Salary) }),
+            query);
+    }
+
+    [Fact]
+    public void Rewrite_TwoLets_AreBothInlined()
+    {
+        // the second let holds the first object as a member: new { <>h__TransparentIdentifier0, m }
+        var query = from e in Employees()
+                    group e by e.DepartmentId into g
+                    let c = g.Count()
+                    let m = g.Max(x => x.Salary)
+                    where c > 1 && m > 5m
+                    select new { g.Key, c, m };
+
+        AssertRewrittenTo(
+            Groups().Where(g => g.Count() > 1 && g.Max(x => x.Salary) > 5m).Select(g => new { g.Key, c = g.Count(), m = g.Max(x => x.Salary) }),
+            query);
+    }
+
+    [Fact]
+    public void Rewrite_LetUnderOrderByThenByTake_IsInlined()
+    {
+        var query = Groups().Select(g => new { g, c = g.Count() }).OrderBy(x => x.c).ThenBy(x => x.g.Key).Take(3).Select(x => x.g.Key);
+
+        AssertRewrittenTo(Groups().OrderBy(g => g.Count()).ThenBy(g => g.Key).Take(3).Select(g => g.Key), query);
+    }
+
+    [Fact]
+    public void Rewrite_CountOverALet_DropsTheLet()
+    {
+        var filtered = Groups().Select(g => new { g, c = g.Count() }).Where(x => x.c > 1);
+        var query = Expression.Call(typeof(Queryable), nameof(Queryable.Count), [filtered.ElementType], filtered.Expression);
+
+        Assert.Equal(Groups().Where(g => g.Count() > 1).Expression.ToString() + ".Count()", Run(query).ToString());
+    }
+
+    [Fact]
+    public void Rewrite_LetThatNothingUsesUp_IsPutBackOnTop()
+    {
+        // the result is still the anonymous objects (with the group in them), refused later by the group result guard
+        var query = Groups().Select(g => new { g, c = g.Count() }).Where(x => x.c > 1);
+
+        AssertRewrittenTo(Groups().Where(g => g.Count() > 1).Select(g => new { g, c = g.Count() }), query);
+    }
+
+    [Fact]
+    public void Rewrite_LetWhoseObjectIsUsedWhole_IsLeftAlone()
+    {
+        var query = Groups().Select(g => new { g, c = g.Count() }).Where(x => x != null).Select(x => x.g.Key).Expression;
+
+        Assert.Same(query, Run(query));
+    }
+
+    [Fact]
+    public void Rewrite_ProjectionOfKeyAndAggregatesOnly_IsNotALetAndIsLeftAlone()
+    {
+        // no member is the group itself, so this is a real projection, which already converts
+        var query = Groups().Select(g => new { k = g.Key, c = g.Count() }).Where(x => x.c > 1).Select(x => x.k).Expression;
+
+        Assert.Same(query, Run(query));
+    }
+
+    [Fact]
+    public void Rewrite_EveryInlinedLambda_GetsItsOwnGroupParameter()
+    {
+        // the engine maps a parameter per lambda, so one parameter shared by two lambdas failed to convert
+        var query = Groups().Select(g => new { g, c = g.Count() }).Where(x => x.c > 1).Select(x => x.g.Key);
+
+        var parameters = Find<LambdaExpression>(Run(query.Expression))
+            .Where(l => l.Parameters.Count == 1 && l.Parameters[0].Type == typeof(IGrouping<int, Employee>))
+            .Select(l => l.Parameters[0])
+            .ToList();
+        Assert.Equal(2, parameters.Count);
+        Assert.NotSame(parameters[0], parameters[1]);
+    }
+
+    [Fact]
+    public void Convert_LetOverAGroup_PutsTheConditionInHaving()
+    {
+        // was: "When converting member 'g' ... should have been converted to 'SqlDerivedTableExpression'"
+        var text = Convert((from e in Employees()
+                            group e by e.DepartmentId into g
+                            let c = g.Count()
+                            let m = g.Max(x => x.Salary)
+                            where c > 1 && m > 5m
+                            orderby c descending
+                            select new { g.Key, c, m }).Expression, preprocess: true);
+
+        Assert.Contains("having ((Count() > 1) and (Max(", text);
+        Assert.Contains("order by Count() desc", text);
+        Assert.DoesNotContain("where", text);
+    }
+
+    [Fact]
+    public void Convert_LetObjectReturnedThroughAnIdentitySelect_IsRefusedAsAWholeGroup()
+    {
+        var query = Groups().Select(g => new { g, c = g.Count() }).Where(x => x.c > 1).Select(x => x);
+
+        var error = Assert.Throws<NotSupportedException>(() => Convert(query.Expression, preprocess: true));
+        Assert.StartsWith("The projection returns a whole group to the client in member 'g' (g)", error.Message);
+    }
+
+    private static void AssertRewrittenTo(IQueryable expected, IQueryable query)
+        => Assert.Equal(expected.Expression.ToString(), Run(query.Expression).ToString());
+
     // ---- helpers ----
 
     private static Expression Expr<T>(Expression<Func<T>> body) => body.Body;

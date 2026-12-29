@@ -26,6 +26,10 @@ namespace Atis.SqlExpressionEngine.Preprocessors
     ///         read <c>g</c> as a group and put a condition on the groups in HAVING.
     ///     </para>
     ///     <para>
+    ///         It also inlines a LINQ <c>let</c> over a group (<c>groups.Select(g =&gt; new { g, c = g.Count() })</c>
+    ///         followed by lambdas that read <c>x.g</c> and <c>x.c</c>), see <see cref="GroupLetInliner"/>.
+    ///     </para>
+    ///     <para>
     ///         Only the shape is read, never a value, so the rewrite is the same on every execution.
     ///     </para>
     /// </summary>
@@ -58,6 +62,8 @@ namespace Atis.SqlExpressionEngine.Preprocessors
         /// <inheritdoc />
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
+            if (GroupLetInliner.TryInline(node, out var inlined))
+                return this.Visit(inlined);
             var visited = base.VisitMethodCall(node);
             if (visited is MethodCallExpression call && TryRewrite(call, out var rewritten))
                 return rewritten;
