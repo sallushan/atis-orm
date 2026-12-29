@@ -94,6 +94,42 @@ public class LinqToSqlGroupToClientConversionTests
         Assert.Contains("Select the key and aggregates instead", error.Message);
     }
 
+    // ---- Select(g => g) in the middle of the query changes nothing, as in C# ----
+
+    [Fact]
+    public void Convert_IdentitySelectOverGroups_IsTheSameQueryWithoutIt()
+    {
+        // was: ArgumentNullException "projection" (the group, i.e. the grouped query itself, was applied as a projection)
+        AssertSameSql(Groups().Select(g => g).Select(g => g.Key), Groups().Select(g => g.Key));
+        AssertSameSql(
+            Groups().Select(g => g).Where(g => g.Count() > 1).Select(g => new { g.Key, Count = g.Count() }),
+            Groups().Where(g => g.Count() > 1).Select(g => new { g.Key, Count = g.Count() }));
+        AssertSameSql(
+            Groups().OrderBy(g => g.Key).Select(g => g).Select(g => g).Select(g => g.Key),
+            Groups().OrderBy(g => g.Key).Select(g => g.Key));
+    }
+
+    [Fact]
+    public void Convert_IdentitySelectOverRows_IsLeftAsItWas()
+    {
+        // only the group case is short-circuited; a row identity Select keeps its own handling
+        var withIdentity = Convert(Employees().Select(e => e).Select(e => e.Name).Expression).ToString();
+
+        Assert.Contains("select", withIdentity);
+        Assert.NotEqual(Convert(Employees().Select(e => e.Name).Expression).ToString(), withIdentity);
+    }
+
+    private static void AssertSameSql(IQueryable actual, IQueryable expected)
+        => Assert.Equal(Renumbered(Convert(expected.Expression).ToString()), Renumbered(Convert(actual.Expression).ToString()));
+
+    // alias numbers count up across conversions, so they are renumbered in the order they appear
+    private static string Renumbered(string sql)
+    {
+        var aliases = new Dictionary<string, string>();
+        return System.Text.RegularExpressions.Regex.Replace(sql, @"\bt_\d+\b",
+            m => aliases.TryGetValue(m.Value, out var name) ? name : aliases[m.Value] = $"t_{aliases.Count + 1}");
+    }
+
     // ---- A group used inside the query is not returned, so these convert as before ----
 
     [Fact]
