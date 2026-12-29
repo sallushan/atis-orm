@@ -538,6 +538,35 @@ public class LinqToSqlQueryConversionTests
     }
 
     [Fact]
+    public void Convert_DistinctAfterTake_TakesTheRowsFirstThenMakesThemDistinct()
+    {
+        // SQL runs DISTINCT before TOP, so "select distinct top (3)" would be "3 distinct values", not C#'s
+        // "3 rows, then their distinct values"
+        var query = Employees().Select(employee => new { employee.Name }).Take(3).Distinct();
+
+        var result = Convert(query);
+
+        Assert.True(result.IsDistinct);
+        Assert.Null(result.Top);
+        var inner = Assert.IsType<SqlDerivedTableExpression>(result.FromSource.QuerySource);
+        Assert.Equal(3, inner.Top);
+        Assert.False(inner.IsDistinct);
+    }
+
+    [Fact]
+    public void Convert_TakeAfterDistinct_TakesFromTheDistinctRows()
+    {
+        var query = Employees().Select(employee => new { employee.Name }).Distinct().Take(3);
+
+        var result = Convert(query);
+
+        Assert.Equal(3, result.Top);
+        var inner = Assert.IsType<SqlDerivedTableExpression>(result.FromSource.QuerySource);
+        Assert.True(inner.IsDistinct);
+        Assert.Null(inner.Top);
+    }
+
+    [Fact]
     public void Convert_DistinctAfterProjection_MarksProjectedQueryDistinct()
     {
         var query = Employees()

@@ -907,7 +907,9 @@ namespace Atis.SqlExpressionEngine.SqlExpressions
                     performWrap = this.HasTopApplied || this.HasDistinctApplied || this.HasRowOffsetApplied || this.HasRowsPerPageApplied;
                     break;
                 case SqlQueryOperation.Distinct:
-                    performWrap = this.HasDistinctApplied || this.HasRowOffsetApplied || this.HasRowsPerPageApplied;
+                    // SQL applies DISTINCT before TOP / OFFSET / FETCH, so rows already cut by Take / Skip must be
+                    // wrapped first: Take(3).Distinct() is "3 rows, then their distinct values", not "distinct top (3)"
+                    performWrap = this.HasDistinctApplied || this.HasTopApplied || this.HasRowOffsetApplied || this.HasRowsPerPageApplied;
                     break;
                 case SqlQueryOperation.RowOffset:
                     performWrap = this.HasTopApplied || this.HasRowOffsetApplied || this.HasRowsPerPageApplied;
