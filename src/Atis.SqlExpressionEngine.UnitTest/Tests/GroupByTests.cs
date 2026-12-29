@@ -235,40 +235,29 @@ having	(Max(a_1.Age) > 20)";
 
 
         [TestMethod]
-        public void SelectMany_GroupBy_on_single_column_without_Select_at_the_end()
+        public void SelectMany_GroupBy_on_single_column_without_Select_at_the_end_is_refused()
         {
             var students = new Queryable<Employee>(queryProvider);
             var q = students
                 .SelectMany(s => s.NavDegrees)
                 .GroupBy(c => c.University);
 
-            string expectedResult = @"
-    select	NavDegrees_2.University as Col1
-	from	Employee as a_1
-		    inner join EmployeeDegree as NavDegrees_2 on (a_1.EmployeeId = NavDegrees_2.EmployeeId)
-	group by NavDegrees_2.University
-";
-
-            Test("SelectMany GroupBy on single column without Select at the end", q.Expression, expectedResult);
+            // the groups themselves would go to the client: SQL has only the key, so it is refused with a clear message
+            var error = Assert.Throws<NotSupportedException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
+            StringAssert.Contains(error.Message, "The query returns whole groups");
         }
 
 
         [TestMethod]
-        public void SelectMany_GroupBy_on_multiple_columns_without_Select_at_the_end()
+        public void SelectMany_GroupBy_on_multiple_columns_without_Select_at_the_end_is_refused()
         {
             var students = new Queryable<Employee>(queryProvider);
             var q = students
                 .SelectMany(s => s.NavDegrees)
                 .GroupBy(c => new { g1 = c.University, g2 = c.Degree } );
 
-            string expectedResult = @"
-    select	NavDegrees_2.University as g1, NavDegrees_2.Degree as g2
-	from	Employee as a_1
-		    inner join EmployeeDegree as NavDegrees_2 on (a_1.EmployeeId = NavDegrees_2.EmployeeId)
-	group by NavDegrees_2.University, NavDegrees_2.Degree
-";
-
-            Test("SelectMany GroupBy on multiple columns without Select at the end", q.Expression, expectedResult);
+            var error = Assert.Throws<NotSupportedException>(() => ConvertExpressionToSqlExpression(q.Expression, out _));
+            StringAssert.Contains(error.Message, "The query returns whole groups");
         }
 
         [TestMethod]

@@ -22,6 +22,7 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
         /// <inheritdoc />
         public virtual SqlExpression Convert(Expression expression)
         {
+            GroupResultGuard.Check(expression);
             var visitor = new ExpressionConverterVisitor<Expression, SqlExpression>(treeConverter);
             var linqToSqlConverterInternal = new LinqToSqlConverterInternal(visitor);
             SqlExpression sqlExpression;
