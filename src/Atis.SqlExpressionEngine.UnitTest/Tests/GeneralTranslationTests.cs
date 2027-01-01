@@ -187,6 +187,37 @@ select	top (2)	a_2.StudentId as StudentId, a_2.Name as Name, a_2.Address as Addr
         }
 
         [TestMethod]
+        public void Take_after_Distinct_should_not_wrap_in_sub_query()
+        {
+            // SQL applies DISTINCT before TOP, so "select distinct top (3)" already takes 3 of the distinct rows
+            var q = new Queryable<Student>(queryProvider)
+                .Select(x => new { x.Name })
+                .Distinct()
+                .Take(3);
+            var expectedResult = @"
+select	distinct top (3)	a_1.Name as Name
+from	Student as a_1";
+            Test("Take after Distinct Test", q.Expression, expectedResult);
+        }
+
+        [TestMethod]
+        public void Distinct_after_Take_should_wrap_in_sub_query()
+        {
+            // the 3 rows must be taken first, and only then their repeats dropped
+            var q = new Queryable<Student>(queryProvider)
+                .Select(x => new { x.Name })
+                .Take(3)
+                .Distinct();
+            var expectedResult = @"
+select	distinct	a_2.Name as Name
+from	(
+	select	top (3)	a_1.Name as Name
+	from	Student as a_1
+) as a_2";
+            Test("Distinct after Take Test", q.Expression, expectedResult);
+        }
+
+        [TestMethod]
         public void Sub_query_in_Select_and_in_Where()
         {
             var q = new Queryable<Student>(queryProvider)

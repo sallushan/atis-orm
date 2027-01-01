@@ -560,10 +560,10 @@ public class LinqToSqlQueryConversionTests
 
         var result = Convert(query);
 
+        // SQL applies DISTINCT before TOP, so no wrap is needed: one flat "select distinct top (3)"
+        Assert.True(result.IsDistinct);
         Assert.Equal(3, result.Top);
-        var inner = Assert.IsType<SqlDerivedTableExpression>(result.FromSource.QuerySource);
-        Assert.True(inner.IsDistinct);
-        Assert.Null(inner.Top);
+        Assert.IsNotType<SqlDerivedTableExpression>(result.FromSource.QuerySource);
     }
 
     [Fact]
