@@ -318,32 +318,55 @@ public class LinqToSqlScalarConversionTests
             intervalOperand.Type);
     }
 
+    // later.Subtract(earlier) is later - earlier: the receiver is the END, the argument the START.
     [Theory]
     [InlineData(nameof(TimeSpan.Days), SqlDatePart.Day)]
-    [InlineData(nameof(TimeSpan.Hours), SqlDatePart.Hour)]
-    [InlineData(nameof(TimeSpan.Minutes), SqlDatePart.Minute)]
-    [InlineData(nameof(TimeSpan.Seconds), SqlDatePart.Second)]
-    [InlineData(nameof(TimeSpan.Milliseconds), SqlDatePart.Millisecond)]
     [InlineData(nameof(TimeSpan.Ticks), SqlDatePart.Tick)]
-    public void Convert_DateTimeSubtractMember_PreservesDatePartOperandOrderAndSourceBindings(
+    public void Convert_DateTimeSubtractMember_MakesTheReceiverTheEndAndTheArgumentTheStart(
         string memberName, SqlDatePart expectedDatePart)
     {
         var input = new DateSubtractInput(
-            Start: new DateTime(2024, 1, 10, 10, 5, 30),
-            End: new DateTime(2024, 1, 1, 8, 3, 20));
+            Later: new DateTime(2024, 1, 10, 10, 5, 30),
+            Earlier: new DateTime(2024, 1, 1, 8, 3, 20));
         var inputExpression = Expression.Constant(input);
-        var startOperand = Expression.Property(inputExpression, nameof(DateSubtractInput.Start));
-        var endOperand = Expression.Property(inputExpression, nameof(DateSubtractInput.End));
+        var laterOperand = Expression.Property(inputExpression, nameof(DateSubtractInput.Later));
+        var earlierOperand = Expression.Property(inputExpression, nameof(DateSubtractInput.Earlier));
         var subtractMethod = typeof(DateTime).GetMethod(nameof(DateTime.Subtract), [typeof(DateTime)])!;
-        var subtract = Expression.Call(startOperand, subtractMethod, endOperand);
+        var subtract = Expression.Call(laterOperand, subtractMethod, earlierOperand);
         var expression = Expression.Property(subtract, memberName);
 
         var dateSubtract = Assert.IsType<SqlDateSubtractExpression>(Convert(expression));
 
         Assert.Equal(SqlExpressionType.DateSubtract, dateSubtract.NodeType);
         Assert.Equal(expectedDatePart, dateSubtract.DatePart);
-        AssertDateTimeSourceBinding(dateSubtract.StartDate, input.Start, startOperand);
-        AssertDateTimeSourceBinding(dateSubtract.EndDate, input.End, endOperand);
+        AssertDateTimeSourceBinding(dateSubtract.StartDate, input.Earlier, earlierOperand);
+        AssertDateTimeSourceBinding(dateSubtract.EndDate, input.Later, laterOperand);
+    }
+
+    // Hours/Minutes/Seconds/Milliseconds are one part of a TimeSpan (Hours is 0-23),
+    // but DATEDIFF gives the total, so they are refused with a clear message.
+    [Theory]
+    [InlineData(nameof(TimeSpan.Hours))]
+    [InlineData(nameof(TimeSpan.Minutes))]
+    [InlineData(nameof(TimeSpan.Seconds))]
+    [InlineData(nameof(TimeSpan.Milliseconds))]
+    public void Convert_DateTimeSubtractPartMember_IsRefusedWithAClearMessage(string memberName)
+    {
+        var input = new DateSubtractInput(
+            Later: new DateTime(2024, 1, 10, 10, 5, 30),
+            Earlier: new DateTime(2024, 1, 1, 8, 3, 20));
+        var inputExpression = Expression.Constant(input);
+        var subtractMethod = typeof(DateTime).GetMethod(nameof(DateTime.Subtract), [typeof(DateTime)])!;
+        var subtract = Expression.Call(
+            Expression.Property(inputExpression, nameof(DateSubtractInput.Later)),
+            subtractMethod,
+            Expression.Property(inputExpression, nameof(DateSubtractInput.Earlier)));
+        var expression = Expression.Property(subtract, memberName);
+
+        var exception = Assert.Throws<NotSupportedException>(() => Convert(expression));
+
+        Assert.Contains($"Subtract(..).{memberName}", exception.Message);
+        Assert.Contains("only one part of the interval", exception.Message);
     }
 
     [Theory]
@@ -458,7 +481,7 @@ public class LinqToSqlScalarConversionTests
 
     private sealed record DateTimeInput(DateTime Date);
 
-    private sealed record DateSubtractInput(DateTime Start, DateTime End);
+    private sealed record DateSubtractInput(DateTime Later, DateTime Earlier);
 
     private sealed record DateTimeParts(
         int Year, int Month, int Day, int Hour, int Minute, int Second, int Millisecond);

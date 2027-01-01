@@ -75,30 +75,33 @@ namespace Atis.SqlExpressionEngine.ExpressionConverters
             if (collection.SqlExpressions.Count() != 2)
                 throw new ArgumentException($"Expected 2 children, but got {collection.SqlExpressions.Count()}.");
 
-            // dateField.Subtract(otherField).Seconds
-            var dateStart = collection.SqlExpressions.ElementAt(0);
-            var dateEnd = collection.SqlExpressions.ElementAt(1);
+            // later.Subtract(earlier).Days  =  later - earlier
+            // The receiver is the END of the interval and the argument is the START,
+            // so DATEDIFF(part, start, end) gives the same sign as C#.
+            var dateEnd = collection.SqlExpressions.ElementAt(0);
+            var dateStart = collection.SqlExpressions.ElementAt(1);
             SqlDatePart datePart;
             switch(this.Expression.Member.Name)
             {
+                // Days and Ticks are totals in C# (days is the largest unit of a TimeSpan),
+                // so a DATEDIFF on that part matches them.
                 case nameof(TimeSpan.Days):
                     datePart = SqlDatePart.Day;
-                    break;
-                case nameof(TimeSpan.Hours):
-                    datePart = SqlDatePart.Hour;
-                    break;
-                case nameof(TimeSpan.Minutes):
-                    datePart = SqlDatePart.Minute;
-                    break;
-                case nameof(TimeSpan.Seconds):
-                    datePart = SqlDatePart.Second;
-                    break;
-                case nameof(TimeSpan.Milliseconds):
-                    datePart = SqlDatePart.Millisecond;
                     break;
                 case nameof(TimeSpan.Ticks):
                     datePart = SqlDatePart.Tick;
                     break;
+                // Hours, Minutes, Seconds and Milliseconds are only one part of a TimeSpan
+                // (Hours is 0-23), while DATEDIFF gives the total, so refuse them.
+                case nameof(TimeSpan.Hours):
+                case nameof(TimeSpan.Minutes):
+                case nameof(TimeSpan.Seconds):
+                case nameof(TimeSpan.Milliseconds):
+                    throw new NotSupportedException(
+                        $"'DateTime.Subtract(..).{this.Expression.Member.Name}' cannot be translated to SQL. " +
+                        $"TimeSpan.{this.Expression.Member.Name} is only one part of the interval " +
+                        $"(for example Hours is 0-23), while SQL can only give the total. " +
+                        $"Only '.{nameof(TimeSpan.Days)}' and '.{nameof(TimeSpan.Ticks)}' are supported after Subtract.");
                 default:
                     throw new NotSupportedException($"Unsupported member: {this.Expression.Member.Name}");
             }
