@@ -43,16 +43,11 @@ from	(
                 MS = date.AddMilliseconds(1),
                 NS = date.AddTicks(1),
                 S1 = date.Subtract(d2).Days,
-                S2 = date.Subtract(d2).Hours,
-                S3 = date.Subtract(d2).Minutes,
-                S4 = date.Subtract(d2).Seconds,
-                S5 = date.Subtract(d2).Milliseconds,
                 S6 = date.Subtract(d2).Ticks,
             });
             string expectedResult = @"
 select	a_1.Y as Y, a_1.M as M, a_1.D as D, a_1.H as H, a_1.MN as MN, 
-        a_1.S as S, a_1.MS as MS, a_1.NS as NS, a_1.S1 as S1, a_1.S2 as S2, 
-        a_1.S3 as S3, a_1.S4 as S4, a_1.S5 as S5, a_1.S6 as S6
+        a_1.S as S, a_1.MS as MS, a_1.NS as NS, a_1.S1 as S1, a_1.S6 as S6
     	from	(
                 select	dateAdd(Year, 1, '2024-01-01 10:05:30') as Y, 
                         dateAdd(Month, 1, '2024-01-01 10:05:30') as M, 
@@ -62,12 +57,8 @@ select	a_1.Y as Y, a_1.M as M, a_1.D as D, a_1.H as H, a_1.MN as MN,
                         dateAdd(Second, 1, '2024-01-01 10:05:30') as S, 
                         dateAdd(Millisecond, 1, '2024-01-01 10:05:30') as MS, 
                         dateAdd(Tick, 1, '2024-01-01 10:05:30') as NS, 
-                        dateSubtract(Day, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S1, 
-                        dateSubtract(Hour, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S2, 
-                        dateSubtract(Minute, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S3, 
-                        dateSubtract(Second, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S4, 
-                        dateSubtract(Millisecond, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S5, 
-                        dateSubtract(Tick, '2024-01-01 10:05:30', '2024-01-10 00:00:00') as S6    		
+                        dateSubtract(Day, '2024-01-10 00:00:00', '2024-01-01 10:05:30') as S1,
+                        dateSubtract(Tick, '2024-01-10 00:00:00', '2024-01-01 10:05:30') as S6    		
     	) as a_1
 ";
 

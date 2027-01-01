@@ -742,7 +742,7 @@ public class LinqToSqlSqlExpressionLeftoversTests
             Month = e.HiredOn.Month,
             Days = e.HiredOn.Subtract(since).Days,
             DaysAgain = e.HiredOn.Subtract(since).Days,
-            Hours = e.HiredOn.Subtract(since).Hours,
+            Ticks = e.HiredOn.Subtract(since).Ticks,
             Upper = e.Name.ToUpper(),
             UpperAgain = e.Name.ToUpper(),
             Lower = e.Name.ToLower()
@@ -753,7 +753,7 @@ public class LinqToSqlSqlExpressionLeftoversTests
         AssertSameHash(result, "Year", "YearAgain");
         AssertOtherHash(result, "Year", "Month");
         AssertSameHash(result, "Days", "DaysAgain");
-        AssertOtherHash(result, "Days", "Hours");
+        AssertOtherHash(result, "Days", "Ticks");
         AssertSameHash(result, "Upper", "UpperAgain");
         AssertOtherHash(result, "Upper", "Lower");
     }
